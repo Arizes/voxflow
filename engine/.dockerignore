@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!voxflow_engine/
+!voxflow_engine/**
+**/__pycache__
+**/*.pyc

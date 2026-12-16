@@ -1,3 +1,4 @@
+import { AccountSync } from '../components/AccountSync';
 import { AlertTriangle, Keyboard, Lock, Mic, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppData, AudioDevice, DeepPartial, EngineStatus, HotkeySettings, Settings } from '../../shared/types';
@@ -74,6 +75,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
     <div className="space-y-5">
       <PageHeader title="Settings" description="Shortcuts, microphone, language and privacy. Changes save instantly." />
 
+      <AccountSync config={s.sync!} />
       <Card>
         <CardHeader
           title="Keyboard shortcuts"
@@ -242,7 +244,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
       <Card>
         <CardHeader
           title="Privacy & data"
-          description="Audio never leaves your device with local models. History lives only in your VoxFlow data file."
+          description="Audio never leaves your device with local models. History retention and clearing apply to this device. Synced copies remain in Supabase."
           icon={<ShieldCheck className="size-4" />}
         />
         <div>

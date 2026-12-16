@@ -1,0 +1,14 @@
+services:
+  voxflow:
+    build:
+      context: ../engine
+      dockerfile: ../deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18421:18421"
+    environment:
+      VOXFLOW_API_TOKEN: "${VOXFLOW_API_TOKEN:-}"
+    volumes:
+      - voxflow-models:/data/models
+volumes:
+  voxflow-models:

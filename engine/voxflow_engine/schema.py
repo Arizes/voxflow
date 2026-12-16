@@ -37,12 +37,31 @@ class Polishing(BaseModel):
 
 
 class ASR(BaseModel):
-    backend: Literal["parakeet-v3", "parakeet-v2", "whisper-turbo", "whisper-small", "cloud"] = (
-        "parakeet-v3"
-    )
+    backend: Literal[
+        "parakeet-ultra",
+        "parakeet-v3",
+        "parakeet-v2",
+        "cohere-transcribe-nano",
+        "cohere-transcribe",
+        "qwen3-asr-0.6b",
+        "qwen3-asr-1.7b",
+        "whisper-turbo",
+        "whisper-small",
+        "cloud",
+        "deepgram",
+        "remote_voxflow",
+    ] = "parakeet-ultra"
     cloud_base_url: str = "https://api.groq.com/openai/v1"
     cloud_api_key: str = Field(default="", repr=False)
     cloud_model: str = "whisper-large-v3-turbo"
+
+
+class CloudTest(BaseModel):
+    kind: Literal["asr", "polishing"]
+    provider: Literal["groq", "deepgram", "openai", "ollama", "openai_compatible", "remote_voxflow"]
+    base_url: str = ""
+    api_key: str = Field(default="", repr=False)
+    model: str = ""
 
 
 class Options(BaseModel):

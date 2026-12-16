@@ -149,13 +149,45 @@ export class EngineManager extends EventEmitter {
     return candidates.find((p) => fs.existsSync(path.join(p, 'main.py'))) ?? null;
   }
 
+  /**
+   * Interpreters to try, best first. A packaged build ships `resources/engine` without its
+   * `.venv`, so besides the engine's own venv we also look at a shared user-level venv, an
+   * optional pointer file next to the resources, and the source checkout's venv.
+   */
   private pythonCandidates(engineDir: string): string[] {
-    const venv = isWin
-      ? [path.join(engineDir, '.venv', 'Scripts', 'python.exe'), path.join(engineDir, 'venv', 'Scripts', 'python.exe')]
-      : [path.join(engineDir, '.venv', 'bin', 'python'), path.join(engineDir, 'venv', 'bin', 'python')];
-    const list = [process.env.VOXFLOW_PYTHON, ...venv.filter((p) => fs.existsSync(p))].filter(
-      (p): p is string => !!p,
-    );
+    const venvPython = (root: string) =>
+      isWin ? path.join(root, 'Scripts', 'python.exe') : path.join(root, 'bin', 'python');
+    const home = app.getPath('home');
+
+    const pointer: string[] = [];
+    for (const file of [
+      app.isPackaged ? path.join(process.resourcesPath, 'engine-python.txt') : undefined,
+      path.join(path.dirname(app.getPath('exe')), 'engine-python.txt'),
+    ]) {
+      if (!file) continue;
+      try {
+        const p = fs.readFileSync(file, 'utf8').trim();
+        if (p) pointer.push(p);
+      } catch {
+        /* no pointer file */
+      }
+    }
+
+    const candidates = [
+      process.env.VOXFLOW_PYTHON,
+      venvPython(path.join(engineDir, '.venv')),
+      venvPython(path.join(engineDir, 'venv')),
+      venvPython(path.join(home, '.voxflow', '.venv')),
+      ...pointer,
+      venvPython(path.join(home, 'Downloads', 'dev projects', 'voxflow', 'engine', '.venv')),
+    ].filter((p): p is string => !!p);
+
+    const list: string[] = [];
+    for (const p of candidates) {
+      // VOXFLOW_PYTHON may be a bare command on PATH; everything else must exist on disk.
+      const ok = p === process.env.VOXFLOW_PYTHON ? true : fs.existsSync(p);
+      if (ok && !list.includes(p)) list.push(p);
+    }
     if (list.length > 0) return list;
     for (const sys of isWin ? ['python', 'py', 'python3'] : ['python3', 'python']) {
       const probe = spawnSync(sys, ['--version'], { timeout: 4000, windowsHide: true });

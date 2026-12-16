@@ -13,6 +13,12 @@ function listen<T>(channel: string, cb: (payload: T) => void) {
 
 const bridge: VoxflowBridge = {
   platform: process.platform,
+  sync: {
+    getStatus: () => invoke('sync:getStatus'),
+    signInWithGoogle: () => invoke('sync:signInWithGoogle'),
+    signOut: () => invoke('sync:signOut'),
+    syncNow: () => invoke('sync:syncNow'),
+  },
   data: {
     get: () => invoke('data:get'),
     insights: () => invoke('data:insights'),
@@ -63,6 +69,7 @@ const bridge: VoxflowBridge = {
     pasteLast: () => invoke('clipboard:pasteLast'),
   },
   window: {
+    openModels: () => invoke('window:openModels'),
     onNavigate: (cb) => listen('navigate', cb),
     openExternal: (url) => invoke('app:openExternal', url),
     quit: () => invoke('app:quit'),

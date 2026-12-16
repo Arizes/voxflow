@@ -17,7 +17,21 @@ export type DictationMode = 'dictation' | 'command';
 
 export type PolishProvider = 'deterministic' | 'ollama' | 'openai_compatible';
 
-export type AsrBackend = 'parakeet-v3' | 'parakeet-v2' | 'whisper-turbo' | 'whisper-small' | 'cloud';
+export type AsrBackendId =
+  | 'parakeet-ultra'
+  | 'parakeet-v3'
+  | 'parakeet-v2'
+  | 'cohere-transcribe-nano'
+  | 'cohere-transcribe'
+  | 'qwen3-asr-0.6b'
+  | 'qwen3-asr-1.7b'
+  | 'whisper-turbo'
+  | 'whisper-small'
+  | 'deepgram'
+  | 'cloud';
+
+/** @deprecated alias kept for existing imports. */
+export type AsrBackend = AsrBackendId;
 
 export const CATEGORIES: { id: AppCategory; label: string; hint: string }[] = [
   { id: 'email', label: 'Email', hint: 'Gmail, Outlook, Superhuman, Apple Mail' },
@@ -229,7 +243,15 @@ export interface HotkeySettings {
   doubleTapWindowMs: number;
 }
 
+export interface SyncStatus {
+  email: string | null;
+  busy: boolean;
+  error: string | null;
+}
+
 export interface Settings {
+  remoteServer?: { enabled: boolean; url: string; apiToken: string };
+  sync?: { enabled: boolean; supabaseUrl: string; supabaseAnonKey: string; autoSync: boolean; lastSyncedAt?: string | null; userEmail?: string | null };
   hotkeys: HotkeySettings;
   microphoneId: number | null;
   language: string;
@@ -253,12 +275,13 @@ export interface StatsAggregate {
   totalDurationMs: number;
   totalFixes: number;
   wpmWeightedSum: number; // sum of wpm * words for weighted average
-  daily: Record<string, { words: number; count: number }>;
+  daily: Record<string, { words: number; count: number; fixes?: number; speech_ms?: number }>;
   categories: Partial<Record<AppCategory, number>>;
   firstUsedAt: number | null;
 }
 
 export interface AppData {
+  syncMeta?: { clocks: Record<string, string>; removed: Record<string, boolean>; owner?: string };
   version: number;
   history: HistoryEntry[];
   dictionary: DictionaryEntry[];
@@ -353,6 +376,12 @@ export interface EngineRequestResult<T = unknown> {
 
 export interface VoxflowBridge {
   platform: string;
+  sync: {
+    getStatus(): Promise<SyncStatus>;
+    signInWithGoogle(): Promise<SyncStatus>;
+    signOut(): Promise<SyncStatus>;
+    syncNow(): Promise<SyncStatus>;
+  };
   data: {
     get(): Promise<AppData>;
     insights(): Promise<Insights>;
@@ -403,6 +432,7 @@ export interface VoxflowBridge {
     pasteLast(): Promise<boolean>;
   };
   window: {
+    openModels(): Promise<void>;
     onNavigate(cb: (page: HubPage) => void): Unsubscribe;
     openExternal(url: string): Promise<void>;
     quit(): Promise<void>;

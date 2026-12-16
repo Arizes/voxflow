@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "VoxFlow",
+    "slug": "voxflow-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.voxflow.mobile",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "VoxFlow uses the microphone to transcribe your dictation."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0c3b36",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "dev.voxflow.mobile",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "VoxFlow",
+      "shortName": "VoxFlow",
+      "themeColor": "#141414",
+      "backgroundColor": "#141414"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "VoxFlow uses the microphone to transcribe your dictation."
+        }
+      ],
+      "expo-web-browser",
+      "expo-font",
+      "expo-asset"
+    ],
+    "scheme": "voxflow",
+    "backgroundColor": "#141414",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

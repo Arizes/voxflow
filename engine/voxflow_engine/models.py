@@ -9,7 +9,7 @@ import numpy as np
 from huggingface_hub import HfApi, hf_hub_download
 from tqdm.auto import tqdm
 
-from .asr import FasterWhisperBackend, ParakeetOnnxBackend, elapsed
+from .asr import FasterWhisperBackend, ParakeetOnnxBackend, SherpaOnnxBackend, elapsed
 
 CATALOG = {}
 REPOS = {}
@@ -25,13 +25,18 @@ for version, size, languages in [
         "languages": languages,
         "size_mb": size,
         "license": "CC BY 4.0",
-        "recommended": version == "v3",
+        "recommended": False,
         "description": "Local CPU transcription with punctuation and capitalization.",
     }
     REPOS[key] = f"istupakov/parakeet-tdt-0.6b-{version}-onnx"
 
 for key, name, size, repo in [
-    ("whisper-turbo", "Large-v3-Turbo", 1620, "mobiuslabsgmbh/faster-whisper-large-v3-turbo"),
+    (
+        "whisper-turbo",
+        "Large-v3-Turbo",
+        1620,
+        "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    ),
     ("whisper-small", "Small", 484, "Systran/faster-whisper-small"),
 ]:
     CATALOG[key] = {
@@ -67,6 +72,93 @@ FILES = {
 }
 
 
+COHERE = (
+    "encoder.onnx",
+    "encoder.onnx.data",
+    "decoder.onnx",
+    "decoder.onnx.data",
+    "tokens.txt",
+)
+QWEN = ("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx")
+TOKENIZER = (
+    "tokenizer/merges.txt",
+    "tokenizer/tokenizer_config.json",
+    "tokenizer/vocab.json",
+)
+
+
+def add_sherpa(key, name, languages, size, repo, files, description):
+    CATALOG[key] = {
+        "id": key,
+        "name": name + " (INT8 ONNX)",
+        "backend": "sherpa-onnx",
+        "languages": languages,
+        "size_mb": size,
+        "license": "CC BY 4.0" if key == "parakeet-ultra" else "Apache 2.0",
+        "recommended": key == "parakeet-ultra",
+        "description": description,
+    }
+    REPOS[key] = repo
+    FILES[key] = files
+
+
+add_sherpa(
+    "parakeet-ultra",
+    "Moondream Parakeet Ultra 0.6B",
+    "25 European languages + English",
+    671,
+    "chrmongeau/sherpa-onnx-nemo-parakeet-ultra-int8",
+    ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+    "Post-trained upgrade over Parakeet v3: lower English (5.80% WER) & 25-language WER "
+    "at blazing CPU speed.",
+)
+add_sherpa(
+    "cohere-transcribe-nano",
+    "Cohere Transcribe 2.0 Nano",
+    "14+ languages",
+    518,
+    "Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+    COHERE,
+    "Ultra-compact Apache 2.0 model from Cohere Labs with built-in punctuation and "
+    "inverse text normalization.",
+)
+add_sherpa(
+    "cohere-transcribe",
+    "Cohere Transcribe 2.0 2.1B",
+    "14+ languages",
+    2150,
+    "sakurasui/cohere-transcribe-2.0-sherpa-onnx-int8",
+    COHERE,
+    "Top-tier Open ASR Leaderboard accuracy (~5.4% English WER) with built-in punctuation "
+    "& ITN (heavier CPU/RAM).",
+)
+add_sherpa(
+    "qwen3-asr-0.6b",
+    "Alibaba Qwen3-ASR 0.6B",
+    "30+ languages & dialects",
+    985,
+    "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+    QWEN + TOKENIZER,
+    "30+ languages, dialects & code-switching with native Personal Dictionary hotword biasing.",
+)
+add_sherpa(
+    "qwen3-asr-1.7b",
+    "Alibaba Qwen3-ASR 1.7B",
+    "30+ languages & dialects",
+    2400,
+    "chinayin/sherpa-onnx-qwen3-asr-1.7B-int8",
+    QWEN
+    + (
+        "decoder.int8.onnx.data",
+        "tokenizer/config.json",
+        "tokenizer/generation_config.json",
+    )
+    + TOKENIZER,
+    "Flagship multilingual & English accuracy (3.35% FLEURS EN) with native Personal "
+    "Dictionary hotword biasing.",
+)
+
+
 def fetch(key, path, progress):
     repo = REPOS[key]
     info = HfApi().model_info(repo, files_metadata=True)
@@ -80,6 +172,7 @@ def fetch(key, path, progress):
             progress(min(0.999, (done + self.n) / total))
 
     for name in FILES[key]:
+        (path / name).parent.mkdir(parents=True, exist_ok=True)
         meta = files[name]
         file = Path(
             hf_hub_download(repo, name, revision=info.sha, local_dir=path, tqdm_class=Progress)
@@ -105,7 +198,7 @@ class ModelManager:
         self.lock = RLock()
         self.inference = RLock()
         self.progress = {}
-        self.active = "parakeet-v3"
+        self.active = "parakeet-ultra"
         self.backend = None
 
     def path(self, key):
@@ -122,7 +215,7 @@ class ModelManager:
     def list(self):
         with self.lock:
             result = []
-            for key, item in CATALOG.items():
+            for key, item in sorted(CATALOG.items(), key=lambda pair: not pair[1]["recommended"]):
                 ready = self.installed(key)
                 result.append(
                     dict(
@@ -196,16 +289,22 @@ class ModelManager:
                     raise RuntimeError("Download the model before loading it.")
                 if self.backend is not None and self.active == key:
                     return 0
-            cls = ParakeetOnnxBackend if key.startswith("parakeet") else FasterWhisperBackend
+            cls = {
+                "onnx-asr": ParakeetOnnxBackend,
+                "faster-whisper": FasterWhisperBackend,
+                "sherpa-onnx": SherpaOnnxBackend,
+            }[CATALOG[key]["backend"]]
             backend = cls(key, self.path(key))
             backend.transcribe(np.zeros(16000, dtype="f"), "en")
             with self.lock:
                 self.active, self.backend = key, backend
         return elapsed(start)
 
-    def transcribe(self, key, samples, language):
+    def transcribe(self, key, samples, language, hotwords=None):
         with self.inference:
             self.load(key)
+            if key.startswith("qwen3-asr-"):
+                return self.backend.transcribe(samples, language, hotwords=hotwords)
             return self.backend.transcribe(samples, language)
 
     def delete(self, key):

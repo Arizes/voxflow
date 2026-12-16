@@ -13,7 +13,7 @@ from voxflow_engine.asr import ASRResult
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(server.models, "root", tmp_path)
     monkeypatch.setattr(server.models, "backend", None)
-    monkeypatch.setattr(server.models, "active", "parakeet-v3")
+    monkeypatch.setattr(server.models, "active", "parakeet-ultra")
     with TestClient(server.app) as http:
         yield http
 
@@ -23,12 +23,13 @@ def test_endpoints(client, monkeypatch):
         "status": "ok",
         "platform": sys.platform,
         "version": "0.1.0",
-        "active_model": "parakeet-v3",
+        "active_model": "parakeet-ultra",
         "model_loaded": False,
         "recording": False,
     }
     catalog = client.get("/models").json()["models"]
-    assert len(catalog) == 4 and catalog[0]["recommended"]
+    assert len(catalog) == 9 and catalog[0]["id"] == "parakeet-ultra"
+    assert [m["id"] for m in catalog if m["recommended"]] == ["parakeet-ultra"]
     assert not any(m["installed"] for m in catalog)
     assert client.post("/models/unknown/download").status_code == 404
     assert client.post("/models/whisper-small/load").status_code == 409
@@ -40,7 +41,10 @@ def test_endpoints(client, monkeypatch):
     assert not client.get("/health").json()["recording"]
     res = client.options(
         "/polish",
-        headers={"origin": "http://localhost:5173", "access-control-request-method": "POST"},
+        headers={
+            "origin": "http://localhost:5173",
+            "access-control-request-method": "POST",
+        },
     )
     assert res.headers["access-control-allow-origin"] == "http://localhost:5173"
 
@@ -48,7 +52,9 @@ def test_endpoints(client, monkeypatch):
 def test_sessions(client, monkeypatch):
     monkeypatch.setattr(audio.AudioRecorder, "start", lambda *args: None)
     monkeypatch.setattr(
-        audio.AudioRecorder, "stop", lambda self: audio.Recording(np.ones(100), 2400, 1950)
+        audio.AudioRecorder,
+        "stop",
+        lambda self: audio.Recording(np.ones(100), 2400, 1950),
     )
     monkeypatch.setattr(
         server,
@@ -118,7 +124,8 @@ def test_download_load_delete(client, monkeypatch):
         if event["status"] == "downloading":
             event = ws.receive_json()
         assert event["status"] == "installed" and event["progress"] == 1
-        assert client.get("/models").json()["models"][0]["installed"]
+        catalog = client.get("/models").json()["models"]
+        assert [m["id"] for m in catalog if m["installed"]] == [key]
         assert client.post(path + "/load").json()["status"] == "loaded"
         assert client.post(path + "/load").json()["load_time_ms"] == 0
         assert len(calls) == 1 and client.get("/health").json()["model_loaded"]
@@ -137,3 +144,36 @@ def test_failed_download(client, monkeypatch):
         assert ws.receive_json()["status"] == "downloading"
         assert ws.receive_json()["status"] == "error"
         assert not server.models.installed("parakeet-v2")
+
+
+@pytest.mark.parametrize("key", [*models.CATALOG, "cloud"])
+def test_transcription_routing(client, monkeypatch, key):
+    from unittest.mock import Mock
+
+    from voxflow_engine.schema import Stop
+
+    req = Stop(
+        session_id="test",
+        asr={"backend": key},
+        dictionary=[
+            {"word": "VoxFlow", "misheard_as": ["fox flow"]},
+        ],
+    )
+    samples = np.ones(160)
+    backend = Mock()
+    if key == "cloud":
+        monkeypatch.setattr(server, "CloudAsrBackend", lambda config: backend)
+    else:
+        monkeypatch.setattr(server.models, "installed", lambda model: True)
+        loader = {
+            "sherpa-onnx": "SherpaOnnxBackend",
+            "onnx-asr": "ParakeetOnnxBackend",
+            "faster-whisper": "FasterWhisperBackend",
+        }[models.CATALOG[key]["backend"]]
+        factory = Mock(return_value=backend)
+        monkeypatch.setattr(models, loader, factory)
+    assert server.transcribe(req, samples) is backend.transcribe.return_value
+    if key != "cloud":
+        factory.assert_called_once_with(key, server.models.path(key))
+    kwargs = {"hotwords": ["VoxFlow"]} if key.startswith("qwen3-") or key == "cloud" else {}
+    backend.transcribe.assert_called_with(samples, "auto", **kwargs)

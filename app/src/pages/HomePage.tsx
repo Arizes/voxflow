@@ -257,6 +257,7 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
   };
 
   const onDown = async () => {
+    setResult(null);
     setError(null);
     if (state.phase === 'recording') {
       startedHere.current = false;
@@ -343,7 +344,9 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
           ) : (
             <div className="flex h-[108px] flex-col justify-center rounded-xl border border-dashed border-white/[0.08] px-4 text-xs text-neutral-500">
               {error ? (
-                <span className="text-red-300">{error}</span>
+                <div className="space-y-2"><p className="text-red-300">{error}</p>
+                  {/No speech model ready|Enter your API key/i.test(error) && <Button size="sm" onClick={() => vf().window.openModels()}>Open Models &amp; Cloud Setup</Button>}
+                </div>
               ) : !engineReady ? (
                 'The engine is offline — start it from Models.'
               ) : (

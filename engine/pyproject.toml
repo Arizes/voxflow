@@ -8,11 +8,11 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115", "uvicorn[standard]>=0.30", "pydantic>=2",
-    "numpy>=1.26", "httpx>=0.27", "sounddevice>=0.5", "huggingface_hub>=1.0"
+    "python-multipart>=0.0.20", "numpy>=1.26", "httpx>=0.27", "sounddevice>=0.5", "huggingface_hub>=1.0"
 ]
 
 [project.optional-dependencies]
-asr = ["onnx-asr>=0.10", "onnxruntime>=1.20", "faster-whisper>=1.1"]
+asr = ["onnx-asr>=0.10", "onnxruntime>=1.20", "faster-whisper>=1.1", "sherpa-onnx>=2.0.4"]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]

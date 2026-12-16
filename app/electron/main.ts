@@ -34,6 +34,7 @@ import { DictationController } from './dictation';
 import { EngineManager } from './engineManager';
 import { HotkeyEngine } from './hotkeys';
 import { displayAccelerator } from './keys';
+import { SyncManager } from './syncManager';
 import { DataStore } from './store';
 import { TextInjector } from './textInjector';
 import { winHelper } from './winHelper';
@@ -313,9 +314,15 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R |
   ipcMain.handle(channel, (_e: IpcMainInvokeEvent, ...args: unknown[]) => fn(...(args as T)));
 }
 
-const ENGINE_PATH_ALLOW = /^\/(health|audio\/devices|recording\/(start|stop|cancel)|polish|models(\/[\w.-]+(\/(download|load))?)?)$/;
+const ENGINE_PATH_ALLOW = /^\/(health|audio\/devices|recording\/(start|stop|cancel)|cloud\/test|polish|models(\/[\w.-]+(\/(download|load))?)?)$/;
 
 function registerIpc() {
+  const sync = new SyncManager(store);
+  handle('sync:getStatus', () => sync.getStatus());
+  handle('sync:signInWithGoogle', () => sync.signInWithGoogle());
+  handle('sync:signOut', () => sync.signOut());
+  handle('sync:syncNow', () => sync.syncNow());
+  handle('window:openModels', () => showHub('models'));
   // data
   handle('data:get', () => store.get());
   handle('data:insights', () => store.insights());

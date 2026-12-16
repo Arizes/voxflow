@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type {
+  AsrBackendId,
   AppCategory,
   AppData,
   DeepPartial,
@@ -17,7 +18,21 @@ import type {
   TransformPreset,
 } from '../shared/types';
 
-const DATA_VERSION = 1;
+const DATA_VERSION = 2;
+
+const ASR_BACKENDS: readonly AsrBackendId[] = [
+  'parakeet-ultra',
+  'parakeet-v3',
+  'parakeet-v2',
+  'cohere-transcribe-nano',
+  'cohere-transcribe',
+  'qwen3-asr-0.6b',
+  'qwen3-asr-1.7b',
+  'whisper-turbo',
+  'whisper-small',
+  'deepgram',
+  'cloud',
+];
 const MAX_HISTORY = 2000;
 const TYPING_WPM = 45;
 
@@ -67,10 +82,12 @@ export function defaultSettings(): Settings {
       holdThresholdMs: 500,
       doubleTapWindowMs: 500,
     },
+    remoteServer: { enabled: false, url: '', apiToken: '' },
+    sync: { enabled: false, supabaseUrl: '', supabaseAnonKey: '', autoSync: true, lastSyncedAt: null, userEmail: null },
     microphoneId: null,
     language: 'auto',
     asr: {
-      backend: 'parakeet-v3',
+      backend: 'parakeet-ultra',
       cloud_base_url: 'https://api.groq.com/openai/v1',
       cloud_api_key: '',
       cloud_model: 'whisper-large-v3-turbo',
@@ -202,6 +219,12 @@ export class DataStore extends EventEmitter {
         for (const b of BUILTIN_TRANSFORMS) {
           if (!merged.transforms.some((t) => t.id === b.id)) merged.transforms.unshift({ ...b });
         }
+        // v1 -> v2: the old default (Parakeet TDT v3) becomes Parakeet Ultra; unknown ids reset.
+        const prevVersion = isPlainObject(parsed) && typeof parsed.version === 'number' ? parsed.version : 1;
+        const backend = merged.settings.asr.backend;
+        if (!ASR_BACKENDS.includes(backend) || (prevVersion < 2 && backend === 'parakeet-v3')) {
+          merged.settings.asr.backend = defaults.settings.asr.backend;
+        }
         merged.version = DATA_VERSION;
         return merged;
       } catch (err) {
@@ -235,6 +258,12 @@ export class DataStore extends EventEmitter {
     } catch (err) {
       console.error('[store] save failed:', err);
     }
+  }
+
+  applySync(data: AppData) {
+    this.data = data;
+    this.applyRetention();
+    this.commit();
   }
 
   private commit() {
@@ -277,11 +306,13 @@ export class DataStore extends EventEmitter {
   }
 
   removeHistory(id: string) {
+    if (this.data.syncMeta) this.data.syncMeta.removed['history:' + id] = true;
     this.data.history = this.data.history.filter((h) => h.id !== id);
     return this.commit();
   }
 
   clearHistory() {
+    if (this.data.syncMeta) for (const h of this.data.history) this.data.syncMeta.removed['history:' + h.id] = true;
     this.data.history = [];
     return this.commit();
   }
@@ -372,6 +403,8 @@ export class DataStore extends EventEmitter {
     const d = (s.daily[key] ??= { words: 0, count: 0 });
     d.words += h.words_count;
     d.count += 1;
+    d.fixes = (d.fixes ?? 0) + h.fixes_count;
+    d.speech_ms = (d.speech_ms ?? 0) + h.duration_ms;
     s.categories[h.category] = (s.categories[h.category] ?? 0) + 1;
     // keep daily map bounded (~1 year)
     const keys = Object.keys(s.daily).sort();

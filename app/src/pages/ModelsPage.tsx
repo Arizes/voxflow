@@ -1,11 +1,156 @@
-import { Check, Cloud, Cpu, Download, HardDrive, Loader2, Play, RefreshCw, RotateCw, Server, Sparkles, Trash2, Zap } from 'lucide-react';
+import { CloudSetup } from '../components/CloudSetup';
+import { BookOpen, Check, Cloud, Cpu, Download, Gauge, Globe, HardDrive, Loader2, Play, RefreshCw, RotateCw, Scale, Server, Sparkles, Target, Trash2, Zap } from 'lucide-react';
 import { useState } from 'react';
-import type { AppData, AsrBackend, EngineModel, EngineStatus, PolishProvider, PolishResponse } from '../../shared/types';
-import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, SettingRow, Spinner, Toggle } from '../components/ui';
+import type { AppData, AsrBackendId, EngineModel, EngineStatus, PolishProvider, PolishResponse } from '../../shared/types';
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Spinner, Toggle } from '../components/ui';
 import { useModels, vf } from '../lib/bridge';
 import { cn } from '../lib/utils';
 
-const LOCAL_BACKENDS: AsrBackend[] = ['parakeet-v3', 'parakeet-v2', 'whisper-turbo', 'whisper-small'];
+type Tier = 'cpu' | 'accuracy';
+type Runtime = 'sherpa-onnx' | 'onnx-asr' | 'faster-whisper';
+
+interface ModelInfo {
+  id: Exclude<AsrBackendId, 'cloud' | 'deepgram'>;
+  name: string;
+  runtime: Runtime;
+  license: string;
+  size_mb: number;
+  languages: string;
+  tier: Tier;
+  recommended?: boolean;
+  hotwords?: boolean;
+  description: string;
+}
+
+/**
+ * The 2026 local lineup, in display order. The engine's /models catalog is authoritative for
+ * install/download state and overrides runtime/size/licence when it reports a model. Entries the
+ * running engine does not know yet still render (download disabled) so the full lineup is visible.
+ */
+const LOCAL_MODELS: ModelInfo[] = [
+  {
+    id: 'parakeet-ultra',
+    name: 'Parakeet Ultra 0.6B',
+    runtime: 'sherpa-onnx',
+    license: 'CC BY 4.0',
+    size_mb: 690,
+    languages: '25 European languages + English',
+    tier: 'cpu',
+    recommended: true,
+    description: 'Best all-round default: near real-time on CPU, with punctuation and capitalization.',
+  },
+  {
+    id: 'cohere-transcribe-nano',
+    name: 'Cohere Transcribe 2.0 Nano',
+    runtime: 'onnx-asr',
+    license: 'Apache 2.0',
+    size_mb: 420,
+    languages: '14 languages',
+    tier: 'cpu',
+    description: 'Compact Cohere model tuned for fast CPU dictation on laptops.',
+  },
+  {
+    id: 'cohere-transcribe',
+    name: 'Cohere Transcribe 2.1B',
+    runtime: 'onnx-asr',
+    license: 'Apache 2.0',
+    size_mb: 2100,
+    languages: '14 languages',
+    tier: 'accuracy',
+    description: 'Top open-leaderboard accuracy. Best with a GPU or a fast multi-core CPU.',
+  },
+  {
+    id: 'qwen3-asr-0.6b',
+    name: 'Qwen3-ASR 0.6B',
+    runtime: 'sherpa-onnx',
+    license: 'Apache 2.0',
+    size_mb: 940,
+    languages: '30+ languages & dialects',
+    tier: 'cpu',
+    hotwords: true,
+    description: 'Multilingual ASR with an LLM decoder and contextual biasing.',
+  },
+  {
+    id: 'qwen3-asr-1.7b',
+    name: 'Qwen3-ASR 1.7B',
+    runtime: 'sherpa-onnx',
+    license: 'Apache 2.0',
+    size_mb: 2400,
+    languages: '30+ languages & dialects',
+    tier: 'accuracy',
+    hotwords: true,
+    description: 'Higher-accuracy Qwen3-ASR; strongest on names, jargon and accented speech.',
+  },
+  {
+    id: 'parakeet-v3',
+    name: 'NVIDIA Parakeet TDT 0.6B v3',
+    runtime: 'onnx-asr',
+    license: 'CC BY 4.0',
+    size_mb: 666,
+    languages: '25 European languages + English',
+    tier: 'cpu',
+    description: 'Proven INT8 ONNX model (~0.4 s for 3 s of audio on CPU).',
+  },
+  {
+    id: 'parakeet-v2',
+    name: 'NVIDIA Parakeet TDT 0.6B v2',
+    runtime: 'onnx-asr',
+    license: 'CC BY 4.0',
+    size_mb: 653,
+    languages: 'English',
+    tier: 'cpu',
+    description: 'English-only Parakeet; very fast and accurate for English dictation.',
+  },
+  {
+    id: 'whisper-turbo',
+    name: 'OpenAI Whisper Large-v3-Turbo',
+    runtime: 'faster-whisper',
+    license: 'MIT',
+    size_mb: 1620,
+    languages: '99+ languages',
+    tier: 'accuracy',
+    description: 'Broadest language coverage via CTranslate2. Slower on CPU.',
+  },
+  {
+    id: 'whisper-small',
+    name: 'OpenAI Whisper Small',
+    runtime: 'faster-whisper',
+    license: 'MIT',
+    size_mb: 484,
+    languages: '99+ languages',
+    tier: 'cpu',
+    description: 'Lightweight multilingual fallback for older machines.',
+  },
+];
+
+const LOCAL_BACKENDS: AsrBackendId[] = LOCAL_MODELS.map((m) => m.id);
+const INFO = new Map<string, ModelInfo>(LOCAL_MODELS.map((m) => [m.id, m]));
+
+type DisplayModel = EngineModel & { available: boolean; info?: ModelInfo };
+
+function mergeCatalog(engine: EngineModel[]): DisplayModel[] {
+  const byId = new Map(engine.map((m) => [m.id, m]));
+  const known: DisplayModel[] = LOCAL_MODELS.map((info) => {
+    const e = byId.get(info.id);
+    const base: EngineModel = {
+      id: info.id,
+      name: info.name,
+      backend: info.runtime,
+      languages: info.languages,
+      size_mb: info.size_mb,
+      license: info.license,
+      recommended: !!info.recommended,
+      installed: false,
+      downloading: false,
+      download_progress: 0,
+      description: info.description,
+    };
+    // Engine is the source of truth; the lineup's Recommended flag stays consistent in the UI.
+    return { ...base, ...e, recommended: !!info.recommended, available: !!e, info };
+  });
+  const extra = engine.filter((m) => !INFO.has(m.id)).map((m) => ({ ...m, available: true }));
+  return [...known, ...extra];
+}
 
 const CLOUD_PRESETS = [
   { label: 'Groq', base: 'https://api.groq.com/openai/v1', asr: 'whisper-large-v3-turbo', llm: 'llama-3.1-8b-instant' },
@@ -21,7 +166,7 @@ function ModelCard({
   onRefresh,
   setError,
 }: {
-  m: EngineModel;
+  m: DisplayModel;
   active: boolean;
   onActivate: (id: string) => Promise<void>;
   onRefresh: () => void;
@@ -69,16 +214,26 @@ function ModelCard({
             {active && <Badge tone="mint"><Check className="size-2.5" /> Active</Badge>}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-neutral-500">{m.description}</p>
+          {m.info?.hotwords && (
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] text-lilac">
+              <BookOpen className="size-3" /> Personal Dictionary words are passed as hotwords for biasing.
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Badge><HardDrive className="size-2.5" /> {m.size_mb >= 1000 ? `${(m.size_mb / 1000).toFixed(1)} GB` : `${m.size_mb} MB`}</Badge>
-        <Badge>{m.languages}</Badge>
-        <Badge>{m.backend}</Badge>
-        <Badge>{m.license}</Badge>
+        <Badge><Globe className="size-2.5" /> {m.languages}</Badge>
+        <Badge tone="sky">{m.backend}</Badge>
+        <Badge><Scale className="size-2.5" /> {m.license}</Badge>
+        {m.info?.tier === 'cpu' && <Badge tone="teal"><Gauge className="size-2.5" /> CPU-fast</Badge>}
+        {m.info?.tier === 'accuracy' && <Badge tone="amber"><Target className="size-2.5" /> High accuracy</Badge>}
+        {m.info?.hotwords && <Badge tone="lilac">Hotwords</Badge>}
       </div>
       <div className="mt-4 flex items-center gap-2">
-        {m.downloading ? (
+        {!m.available ? (
+          <span className="text-[11px] text-neutral-600">Not in this engine build yet. Update the VoxFlow engine to download it.</span>
+        ) : m.downloading ? (
           <div className="flex flex-1 items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
               <div className="h-full rounded-full bg-mint-400 transition-[width] duration-300" style={{ width: `${pct}%` }} />
@@ -106,17 +261,18 @@ function ModelCard({
 
 export function ModelsPage({ data, status }: { data: AppData; status: EngineStatus | null }) {
   const connected = status?.connection === 'connected';
-  const { models, error, loading, refresh, setError } = useModels(connected);
+  const { models: engineModels, error, loading, refresh, setError } = useModels(connected);
+  const models = mergeCatalog(engineModels);
   const s = data.settings;
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<PolishResponse | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
 
-  const activeId = s.asr.backend === 'cloud' ? 'cloud' : s.asr.backend;
-  const isActive = (m: EngineModel) =>
+  const activeId = s.remoteServer?.enabled || ['cloud','deepgram'].includes(s.asr.backend) ? 'cloud' : s.asr.backend;
+  const isActive = (m: DisplayModel) =>
     m.installed &&
-    (activeId === m.id || (!!status?.health?.active_model && status.health.active_model === m.id && activeId !== 'cloud'));
+    (activeId === m.id || (!!status?.health?.model_loaded && status.health.active_model === m.id && activeId !== 'cloud'));
 
   const activate = async (id: string) => {
     setError(null);
@@ -125,12 +281,12 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
       setError(r.error ?? 'Load failed');
       return;
     }
-    if ((LOCAL_BACKENDS as string[]).includes(id)) await vf().data.updateSettings({ asr: { backend: id as AsrBackend } });
+    if ((LOCAL_BACKENDS as string[]).includes(id)) await vf().data.updateSettings({ remoteServer: { ...s.remoteServer!, enabled: false }, asr: { backend: id as AsrBackendId } });
     void refresh();
   };
 
   const setPolishing = (patch: Partial<AppData['settings']['polishing']>) => vf().data.updateSettings({ polishing: patch });
-  const setAsr = (patch: Partial<AppData['settings']['asr']>) => vf().data.updateSettings({ asr: patch });
+
 
   const testPolish = async () => {
     setTesting(true);
@@ -159,7 +315,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
     <div className="space-y-5">
       <PageHeader
         title="Models & AI Engine"
-        description="Everything runs on your machine by default. Download a speech model, pick how text is polished, and optionally bring your own cloud key."
+        description="Choose where to transcribe speech and how to polish the text."
         actions={
           <Button
             variant="ghost"
@@ -175,6 +331,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
         }
       />
 
+      <CloudSetup settings={s} />
       <Card>
         <div className="grid grid-cols-4 divide-x divide-white/[0.05]">
           {[
@@ -195,7 +352,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
       <Card>
         <CardHeader
           title="Speech recognition models"
-          description="Parakeet TDT v3 is the fastest accurate CPU model (~0.4 s for 3 s of audio). Whisper covers 99+ languages."
+          description="Parakeet Ultra is the recommended default. CPU-fast models run well on any laptop; high-accuracy models want a GPU or a fast multi-core CPU. Qwen3-ASR also biases toward your Personal Dictionary (hotwords)."
           icon={<Cpu className="size-4" />}
           actions={<Button size="sm" variant="ghost" icon={<RefreshCw className={cn('size-3', loading && 'animate-spin')} />} onClick={refresh} disabled={!connected}>Refresh</Button>}
         />
@@ -206,28 +363,10 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
               {status?.connection === 'starting' ? <Spinner /> : null}
               {status?.connection === 'starting' ? 'Waiting for the engine…' : 'Engine offline — models will appear once it is running.'}
             </div>
-          ) : models.length === 0 && loading ? (
+          ) : engineModels.length === 0 && loading ? (
             <div className="col-span-2 grid place-items-center py-8"><Spinner /></div>
           ) : (
             models.map((m) => <ModelCard key={m.id} m={m} active={isActive(m)} onActivate={activate} onRefresh={refresh} setError={setError} />)
-          )}
-        </div>
-        <div className="border-t border-white/[0.05]">
-          <SettingRow title="Cloud transcription (BYOK)" description="Send audio to an OpenAI-compatible /audio/transcriptions endpoint instead of a local model.">
-            <Toggle checked={s.asr.backend === 'cloud'} onChange={(v) => setAsr({ backend: v ? 'cloud' : (LOCAL_BACKENDS.find((b) => models.find((m) => m.id === b)?.installed) ?? 'parakeet-v3') })} />
-          </SettingRow>
-          {s.asr.backend === 'cloud' && (
-            <div className="grid grid-cols-3 gap-3 px-5 pb-4 animate-fade-up">
-              <Field label="Base URL">
-                <Input defaultValue={s.asr.cloud_base_url} onBlur={(e) => setAsr({ cloud_base_url: e.target.value.trim() })} />
-              </Field>
-              <Field label="API key">
-                <Input type="password" defaultValue={s.asr.cloud_api_key} placeholder="sk-…" onBlur={(e) => setAsr({ cloud_api_key: e.target.value.trim() })} />
-              </Field>
-              <Field label="Model">
-                <Input defaultValue={s.asr.cloud_model} onBlur={(e) => setAsr({ cloud_model: e.target.value.trim() })} />
-              </Field>
-            </div>
           )}
         </div>
       </Card>
@@ -271,7 +410,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
             {s.polishing.provider === 'openai_compatible' && (
               <div className="flex flex-wrap gap-1.5">
                 {CLOUD_PRESETS.map((p) => (
-                  <Button key={p.label} size="sm" variant={s.polishing.base_url === p.base ? 'secondary' : 'ghost'} onClick={() => setPolishing({ base_url: p.base, model: p.llm })}>
+                  <Button key={p.label} size="sm" variant={s.polishing.base_url === p.base ? 'secondary' : 'ghost'} onClick={() => setPolishing({ base_url: p.base, model: p.llm, api_key: p.base === s.polishing.base_url ? s.polishing.api_key : "" })}>
                     {p.label}
                   </Button>
                 ))}
@@ -283,7 +422,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
                   key={`${s.polishing.provider}-${s.polishing.base_url}`}
                   defaultValue={s.polishing.base_url}
                   placeholder={s.polishing.provider === 'ollama' ? 'http://127.0.0.1:11434' : 'https://api.groq.com/openai/v1'}
-                  onBlur={(e) => setPolishing({ base_url: e.target.value.trim() })}
+                  onBlur={(e) => setPolishing({ base_url: e.target.value.trim(), api_key: e.target.value.trim() === s.polishing.base_url ? s.polishing.api_key : "" })}
                 />
               </Field>
               <Field label="Model">
@@ -296,7 +435,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
               </Field>
               {s.polishing.provider === 'openai_compatible' ? (
                 <Field label="API key" hint="Stored locally in your VoxFlow data file.">
-                  <Input type="password" defaultValue={s.polishing.api_key} placeholder="sk-…" onBlur={(e) => setPolishing({ api_key: e.target.value.trim() })} />
+                  <Input key={s.polishing.base_url + s.polishing.api_key} type="password" defaultValue={s.polishing.api_key} placeholder="sk-…" onBlur={(e) => setPolishing({ api_key: e.target.value.trim() })} />
                 </Field>
               ) : (
                 <Field label="Timeout (ms)" hint="Falls back to built-in after this.">

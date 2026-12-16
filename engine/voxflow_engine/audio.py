@@ -35,7 +35,9 @@ def resample(samples, rate):
     if rate == RATE or not len(samples):
         return samples
     count = round(len(samples) * RATE / rate)
-    return np.interp(np.arange(count) * rate / RATE, np.arange(len(samples)), samples).astype("f")
+    return np.interp(
+        np.arange(count) * rate / RATE, np.arange(len(samples)), samples
+    ).astype("f")
 
 
 def levels(x):
@@ -103,7 +105,9 @@ class Recording:
 def prepare(x, whisper_mode=False):
     if not len(x):
         raise ValueError("No audio recorded.")
-    rms = np.sqrt(np.mean(np.pad(x, (0, -len(x) % FRAME)).reshape(-1, FRAME) ** 2, axis=1))
+    rms = np.sqrt(
+        np.mean(np.pad(x, (0, -len(x) % FRAME)).reshape(-1, FRAME) ** 2, axis=1)
+    )
     if whisper_mode:
         x = agc(x, rms)
     path = os.getenv("VOXFLOW_SILERO_PATH")
@@ -204,3 +208,34 @@ class AudioRecorder:
         result = prepare(np.concatenate(self.blocks), self.whisper_mode)
         result.duration_ms = self.frames * 30
         return result
+
+
+def decode_wav(data):
+    import io
+    import wave
+
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            channels, rate, frames = (
+                wav.getnchannels(),
+                wav.getframerate(),
+                wav.getnframes(),
+            )
+            if (
+                wav.getsampwidth() != 2
+                or channels not in (1, 2)
+                or not 8000 <= rate <= 96000
+                or frames > rate * 600
+            ):
+                raise ValueError(
+                    "Use a mono or stereo 16-bit PCM WAV, 8-96 kHz, up to 10 minutes."
+                )
+            pcm = wav.readframes(frames)
+            if len(pcm) != frames * channels * 2:
+                raise ValueError("Incomplete WAV file.")
+    except (wave.Error, EOFError) as exc:
+        raise ValueError("Invalid WAV file.") from exc
+    samples = np.frombuffer(pcm, dtype="<i2").astype("f") / 32768
+    if channels == 2:
+        samples = samples.reshape(-1, 2).mean(axis=1)
+    return prepare(resample(samples, rate))

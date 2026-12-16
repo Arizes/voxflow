@@ -175,6 +175,9 @@ export function FloatingPill() {
         >
           <AlertTriangle className="size-3.5 shrink-0 text-red-300" />
           <span className="line-clamp-2 text-[11.5px] leading-snug text-neutral-200">{state.message}</span>
+          {/No speech model ready|Enter your API key/i.test(state.message) && (
+            <button className="shrink-0 rounded-md bg-forest px-2 py-1 text-[11px] text-mint-300" onClick={() => vf().window.openModels()}>Open Models &amp; Cloud Setup</button>
+          )}
           {state.fallbackText && (
             <button
               onClick={async () => {

@@ -220,7 +220,11 @@ export class DictationController extends EventEmitter {
         dictionary: data.dictionary.map((d) => ({ word: d.word, misheard_as: d.misheard_as })),
         snippets: data.snippets.map((x) => ({ trigger: x.trigger, expansion: x.expansion })),
         polishing: s.polishing,
-        asr: s.asr,
+        asr: s.remoteServer?.enabled ? {
+          backend: 'remote_voxflow',
+          cloud_base_url: s.remoteServer.url,
+          cloud_api_key: s.remoteServer.apiToken,
+        } : s.asr,
         mode,
       },
       120_000,

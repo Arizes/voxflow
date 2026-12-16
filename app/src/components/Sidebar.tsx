@@ -84,7 +84,7 @@ export function TopBar({ status }: { status: EngineStatus | null }) {
 function SetupChecklist({ data, status, onNavigate }: { data: AppData | null; status: EngineStatus | null; onNavigate: (p: HubPage) => void }) {
   if (!data) return null;
   const items: { label: string; done: boolean; page: HubPage }[] = [
-    { label: 'Download local ASR model', done: !!status?.health?.active_model, page: 'models' },
+    { label: 'Choose Cloud Server or Download Model', done: !!status?.health?.model_loaded || (!!data.settings.remoteServer?.enabled && !!data.settings.remoteServer.url) || (['cloud','deepgram'].includes(data.settings.asr.backend) && !!data.settings.asr.cloud_api_key.trim()), page: 'models' },
     { label: 'Select microphone', done: data.settings.microphoneId !== null, page: 'settings' },
     { label: 'Add a dictionary word', done: data.dictionary.length > 0, page: 'dictionary' },
     { label: 'Test dictation', done: data.stats.totalDictations > 0, page: 'home' },
@@ -161,6 +161,7 @@ export function Sidebar({
       </nav>
       <SetupChecklist data={data} status={status} onNavigate={onNavigate} />
       <div className="mx-2.5 border-t border-white/[0.07] pb-3 pt-2">
+        {data?.settings.sync?.userEmail && <div className="truncate px-3 py-1 text-[11px] text-mint-300" title={data.settings.sync.userEmail}>{data.settings.sync.userEmail}</div>}
         <NavButton active={page === 'settings'} onClick={() => onNavigate('settings')} icon={Settings} label="Settings" />
       </div>
     </aside>
