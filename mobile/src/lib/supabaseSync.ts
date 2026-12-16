@@ -43,17 +43,17 @@ export function redirectUri() {
   return Platform.OS === 'web' ? (globalThis as any).location?.origin ?? 'http://localhost:8081' : makeRedirectUri({ scheme: 'voxflow', path: 'auth-callback' });
 }
 
-/** Sign in with Google through Supabase OAuth (popup/redirect on web, auth session on native). */
-export async function signInWithGoogle(s: Settings): Promise<Session | null> {
+/** Sign in with GitHub or Google through Supabase OAuth (popup/redirect on web, auth session on native). */
+export async function signInWithOAuth(s: Settings, provider: 'github' | 'google' = 'github'): Promise<Session | null> {
   const client = getClient(s);
   if (!client) throw new Error('Add your Supabase URL and anon key first.');
   const redirectTo = redirectUri();
   if (Platform.OS === 'web') {
-    const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    const { error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo } });
     if (error) throw error;
     return null; // The page redirects; detectSessionInUrl completes sign-in on return.
   }
-  const { data, error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
+  const { data, error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo, skipBrowserRedirect: true } });
   if (error) throw error;
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   if (result.type !== 'success') return null;
@@ -72,8 +72,11 @@ export async function signInWithGoogle(s: Settings): Promise<Session | null> {
     if (setErr) throw setErr;
     return set.session;
   }
-  throw new Error(url.searchParams.get('error_description') ?? 'Google sign-in did not return a session.');
+  throw new Error(url.searchParams.get('error_description') ?? 'Sign-in did not return a session.');
 }
+
+export const signInWithGoogle = (s: Settings) => signInWithOAuth(s, 'google');
+export const signInWithGitHub = (s: Settings) => signInWithOAuth(s, 'github');
 
 export async function signOut(s: Settings) {
   await getClient(s)?.auth.signOut();

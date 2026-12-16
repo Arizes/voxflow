@@ -15,10 +15,10 @@ export function AccountSync({ config }: { config: NonNullable<Settings['sync']> 
     const timer = setInterval(check, 3000);
     return () => clearInterval(timer);
   }, []);
-  async function run(action:'signInWithGoogle'|'signOut'|'syncNow') {
+  async function run(action:'signInWithGitHub'|'signInWithGoogle'|'signOut'|'syncNow') {
     setPending(true);
     try {
-      if (action === 'signInWithGoogle') await vf().data.updateSettings({ sync: {
+      if (action === 'signInWithGitHub' || action === 'signInWithGoogle') await vf().data.updateSettings({ sync: {
         ...config, supabaseUrl:url.trim().replace(/\/+$/, ''), supabaseAnonKey:key.trim(),
       } });
       setStatus(await vf().sync[action]());
@@ -27,8 +27,8 @@ export function AccountSync({ config }: { config: NonNullable<Settings['sync']> 
   }
   const busy = pending || status.busy;
   return <Card className="bg-[#1d1d1d]">
-    <CardHeader title="Google Account & Cross-Device Sync" icon={<RefreshCw className="size-4" />}
-      description="Sync your dictionary, snippets, saved history, writing preferences and daily stats with your Supabase project. Provider keys stay on this device."
+    <CardHeader title="Account & Cross-Device Sync" icon={<RefreshCw className="size-4" />}
+      description="Sync your dictionary, snippets, saved history, writing preferences and daily stats across Desktop & Mobile. Provider keys stay on this device."
       actions={<Badge tone={status.email ? 'mint' : 'zinc'}>{status.email ? 'Signed in' : 'Off'}</Badge>} />
     <div className="space-y-3 px-5 pb-5 text-xs text-neutral-400">
       {!status.email && <>
@@ -36,8 +36,8 @@ export function AccountSync({ config }: { config: NonNullable<Settings['sync']> 
           <summary className="cursor-pointer text-mint-300">Set up a free project · 3 steps</summary>
           <ol className="ml-4 mt-2 list-decimal space-y-1">
             <li>Create a Supabase project and run supabase/schema.sql in the SQL Editor.</li>
-            <li>Enable Google under Authentication → Providers. Follow supabase/README.md to configure the Google client.</li>
-            <li>Add <code className="select-text text-neutral-200">http://127.0.0.1:18422/callback</code> to the allowed redirect URLs under Authentication → URL Configuration.</li>
+            <li>Enable GitHub or Google under Authentication → Providers.</li>
+            <li>Add <code className="select-text text-neutral-200">http://127.0.0.1:18422/auth/callback</code> to the allowed redirect URLs under Authentication → URL Configuration.</li>
           </ol>
         </details>
         <div className="grid grid-cols-2 gap-3">
@@ -55,7 +55,10 @@ export function AccountSync({ config }: { config: NonNullable<Settings['sync']> 
           <Button size="sm" loading={busy} disabled={busy} onClick={() => run('syncNow')}>Sync Now</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('signOut')}>Sign Out</Button>
           <span>{config.lastSyncedAt ? 'Last synced ' + new Date(config.lastSyncedAt).toLocaleString() : 'No sync yet'}</span>
-        </> : <Button loading={busy} disabled={busy || !url.trim() || !key.trim()} onClick={() => run('signInWithGoogle')}>Continue with Google</Button>}
+        </> : <>
+          <Button loading={busy} disabled={busy || !url.trim() || !key.trim()} onClick={() => run('signInWithGitHub')}>Continue with GitHub</Button>
+          <Button variant="secondary" loading={busy} disabled={busy || !url.trim() || !key.trim()} onClick={() => run('signInWithGoogle')}>Continue with Google</Button>
+        </>}
       </div>
       {status.error && <p role="status" className="text-amber-300">{status.error}</p>}
     </div>

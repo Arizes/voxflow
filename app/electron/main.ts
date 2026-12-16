@@ -319,6 +319,7 @@ const ENGINE_PATH_ALLOW = /^\/(health|audio\/devices|recording\/(start|stop|canc
 function registerIpc() {
   const sync = new SyncManager(store);
   handle('sync:getStatus', () => sync.getStatus());
+  handle('sync:signInWithGitHub', () => sync.signInWithGitHub());
   handle('sync:signInWithGoogle', () => sync.signInWithGoogle());
   handle('sync:signOut', () => sync.signOut());
   handle('sync:syncNow', () => sync.syncNow());

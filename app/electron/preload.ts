@@ -15,6 +15,7 @@ const bridge: VoxflowBridge = {
   platform: process.platform,
   sync: {
     getStatus: () => invoke('sync:getStatus'),
+    signInWithGitHub: () => invoke('sync:signInWithGitHub'),
     signInWithGoogle: () => invoke('sync:signInWithGoogle'),
     signOut: () => invoke('sync:signOut'),
     syncNow: () => invoke('sync:syncNow'),

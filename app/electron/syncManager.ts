@@ -14,15 +14,15 @@ interface Session {
   refresh_token: string;
   expires_at: number;
 }
-const redirect = 'http://127.0.0.1:18422/callback';
-function authorize(project: string, challenge: string) {
+const redirect = 'http://127.0.0.1:18422/auth/callback';
+function authorize(project: string, challenge: string, provider: 'github' | 'google' = 'github') {
   const url = new URL('/auth/v1/authorize', project);
-  url.search = new URLSearchParams({ provider: 'google', redirect_to: redirect,
+  url.search = new URLSearchParams({ provider, redirect_to: redirect,
     code_challenge: challenge, code_challenge_method: 'S256' }).toString();
   return new Promise<string>((resolve, reject) => {
     const server = createServer((req, res) => {
       const callback = new URL(req.url ?? '/', redirect);
-      if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:18422' || callback.pathname !== '/callback') {
+      if (req.method !== 'GET' || req.headers.host !== '127.0.0.1:18422' || callback.pathname !== '/auth/callback') {
         res.writeHead(404).end();
         return;
       }
@@ -30,7 +30,7 @@ function authorize(project: string, challenge: string) {
       res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store', Connection: 'close' });
       res.end(code ? 'Return to VoxFlow to finish signing in.' : 'No authorization code. Return to VoxFlow and try again.');
       if (code) resolve(code);
-      else reject(new Error('Google sign-in cancelled or missing PKCE code.'));
+      else reject(new Error(`${provider === 'github' ? 'GitHub' : 'Google'} sign-in cancelled or missing PKCE code.`));
       close();
     });
     function close() {
@@ -122,7 +122,15 @@ export class SyncManager {
     return res.status === 204 || res.status === 201 ? null : res.json();
   }
 
+  signInWithGitHub() {
+    return this.signIn('github');
+  }
+
   signInWithGoogle() {
+    return this.signIn('google');
+  }
+
+  signIn(provider: 'github' | 'google' = 'github') {
     return this.run(async () => {
       const project = this.config.supabaseUrl;
       if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(project) || !this.config.supabaseAnonKey)
@@ -130,13 +138,13 @@ export class SyncManager {
       if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'))
         throw new Error('Unlock your system key store first.');
       const verifier = randomBytes(48).toString('base64url');
-      const code = await authorize(project, createHash('sha256').update(verifier).digest('base64url'));
+      const code = await authorize(project, createHash('sha256').update(verifier).digest('base64url'), provider);
       const tokens = await this.request(project, '/auth/v1/token?grant_type=pkce', undefined, { auth_code: code, code_verifier: verifier });
       const user = await this.request(project, '/auth/v1/user', tokens.access_token);
       const owner = project + '/' + user.id;
       const meta = this.store.get().syncMeta!;
       if (meta.owner && meta.owner !== owner) throw new Error('This local library belongs to another account. Sign in with the original account.');
-      if (!user.email || !user.id || !tokens.refresh_token) throw new Error('Incomplete Google session. Try again.');
+      if (!user.email || !user.id || !tokens.refresh_token) throw new Error('Incomplete sign-in session. Try again.');
       this.save({ project, id: user.id, email: user.email, access_token: tokens.access_token,
         refresh_token: tokens.refresh_token, expires_at: tokens.expires_at ?? Date.now()/1000 + tokens.expires_in });
       meta.owner = owner;

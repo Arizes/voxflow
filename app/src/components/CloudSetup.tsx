@@ -75,8 +75,8 @@ export function CloudSetup({ settings: s }: { settings: Settings }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" loading={testing} disabled={!draft.url} onClick={test}>Test Connection</Button>
           {current.id === 'groq' && <Button size="sm" variant="secondary" disabled={!draft.key}
-            onClick={() => update({polishing:{ enabled:true,provider:'openai_compatible',api_key:draft.key,base_url:draft.url,model:'llama-3.1-8b-instant' }})}>
-            {s.polishing.enabled && s.polishing.provider === 'openai_compatible' && s.polishing.base_url === draft.url && draft.key && s.polishing.api_key === draft.key && s.polishing.model === 'llama-3.1-8b-instant' ? 'Grammar polishing enabled' : 'Use same key for AI grammar polishing'} · llama-3.1-8b-instant
+            onClick={() => update({polishing:{ enabled:true,provider:'openai_compatible',api_key:draft.key,base_url:draft.url,model:'qwen/qwen3.8-27b' }})}>
+            {s.polishing.enabled && s.polishing.provider === 'openai_compatible' && s.polishing.base_url === draft.url && draft.key && s.polishing.api_key === draft.key && s.polishing.model === 'qwen/qwen3.8-27b' ? 'Grammar polishing enabled' : 'Use same key for AI grammar polishing'} · qwen/qwen3.8-27b
           </Button>}
           {feedback && <span role="status" className={feedback.ok ? 'text-mint-300' : 'text-red-300'}>{feedback.text}</span>}
         </div>

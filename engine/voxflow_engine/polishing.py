@@ -275,6 +275,8 @@ async def complete(config, payload, command):
         body.update(think=False, options={"temperature": 0})
     else:
         body.update(temperature=0)
+        if "qwen3" in config.model.lower():
+            body["reasoning_effort"] = "none"
     url = config.base_url.rstrip("/") + ("/api/chat" if ollama else "/chat/completions")
     headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
     async with httpx.AsyncClient(timeout=config.timeout_ms / 1000) as client:

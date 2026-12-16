@@ -228,6 +228,7 @@ export async function chatComplete(cfg: LlmConfig, system: string, user: string)
         model: cfg.model,
         temperature: 0,
         stream: false,
+        ...(cfg.model.toLowerCase().includes('qwen3') ? { reasoning_effort: 'none' } : {}),
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },

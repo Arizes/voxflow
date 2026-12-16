@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge, Button, Card, Field, Label, Muted, Pills, Screen, s as ui, type IconName } from '../components/ui';
 import { useStore } from '../lib/store';
-import { isConfigured, redirectUri, signInWithGoogle, signOut } from '../lib/supabaseSync';
+import { isConfigured, redirectUri, signInWithGitHub, signInWithGoogle, signOut } from '../lib/supabaseSync';
 import { ASR_MODELS, POLISH_MODELS, testConnection } from '../lib/transcription';
 import type { AsrProvider, PolishProvider, Settings } from '../lib/types';
 import { C, mono } from '../theme';
@@ -21,9 +21,9 @@ const PRESETS: Preset[] = [
   {
     id: 'groq',
     title: 'Groq Free All-in-One',
-    sub: 'Whisper v3 Turbo + Llama polish · free tier',
+    sub: 'Whisper v3 Turbo + Qwen3 polish · free tier',
     icon: 'flash',
-    patch: { asrProvider: 'groq', asrModel: 'whisper-large-v3-turbo', polishProvider: 'groq', polishModel: 'llama-3.1-8b-instant' },
+    patch: { asrProvider: 'groq', asrModel: 'whisper-large-v3-turbo', polishProvider: 'groq', polishModel: 'qwen/qwen3.8-27b' },
     match: (s) => s.asrProvider === 'groq',
   },
   {
@@ -171,6 +171,14 @@ export default function SettingsScreen() {
             <Field label="Supabase anon key" placeholder="eyJhbGciOi…" value={st.supabaseAnonKey} onChangeText={(v) => updateSettings({ supabaseAnonKey: v.trim() })} secureTextEntry />
             <Button
               kind="primary"
+              icon="logo-github"
+              label="Continue with GitHub"
+              disabled={!configured}
+              loading={busy === 'google'}
+              onPress={() => run('google', async () => void (await signInWithGitHub(st)))}
+            />
+            <Button
+              kind="ghost"
               icon="logo-google"
               label="Continue with Google"
               disabled={!configured}

@@ -378,6 +378,7 @@ export interface VoxflowBridge {
   platform: string;
   sync: {
     getStatus(): Promise<SyncStatus>;
+    signInWithGitHub(): Promise<SyncStatus>;
     signInWithGoogle(): Promise<SyncStatus>;
     signOut(): Promise<SyncStatus>;
     syncNow(): Promise<SyncStatus>;
