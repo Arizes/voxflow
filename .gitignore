@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+app/node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Build outputs
+app/dist/
+app/dist-electron/
+app/release/
+dist/
+build/
+*.egg-info/
+
+# Local models & user data
+models/
+*.onnx
+*.gguf
+*.bin
+*.pt
+*.wav
+*.flac
+*.opus
+*.sqlite
+*.db
+
+# Environment & OS
+.env
+.env.local
+.DS_Store
+Thumbs.db
+*.log
