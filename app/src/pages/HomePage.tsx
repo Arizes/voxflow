@@ -1,40 +1,242 @@
-import {
-  AppWindow,
-  ChevronDown,
-  Clock,
-  Gauge,
-  History,
-  Loader2,
-  Mic,
-  Square,
-  Trash2,
-  Type,
-  Undo2,
-  Wand2,
-  X,
-  Zap,
-} from 'lucide-react';
+import { AppWindow, ChevronDown, History, Loader2, Mic, Square, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AppData, DictationResult, EngineStatus, HistoryEntry, HubPage } from '../../shared/types';
 import { DiffView, SideBySide } from '../components/DiffView';
-import { Badge, Button, Card, CardHeader, CopyButton, EmptyState, KeyCombo, PageHeader, SearchInput } from '../components/ui';
+import { ComicSticker, NotebookSticker, TurntableSticker } from '../components/Stickers';
+import { Badge, Button, Card, CopyButton, EmptyState, KeyCombo, PageHeader, SearchInput } from '../components/ui';
 import { Waveform } from '../components/Waveform';
 import { useAudioLevel, useDictationState, useInsights, useNow, vf } from '../lib/bridge';
 import { categoryLabel, cn, formatDuration, formatMinutes, formatNumber, styleLabel, timeAgo } from '../lib/utils';
 
-function Kpi({ icon, label, value, sub, accent }: { icon: ReactNode; label: string; value: ReactNode; sub: ReactNode; accent: string }) {
+// ---------------- helpers ----------------
+
+const DAY = 86_400_000;
+const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const atNoon = (ts: number) => {
+  const d = new Date(ts);
+  d.setHours(12, 0, 0, 0);
+  return d;
+};
+
+function computeStreaks(daily: Record<string, { words: number; count: number }>) {
+  const today = atNoon(Date.now());
+  const has = (d: Date) => (daily[dayKey(d)]?.count ?? 0) > 0;
+
+  let current = 0;
+  let cursor = has(today) ? today : new Date(today.getTime() - DAY);
+  while (has(cursor)) {
+    current++;
+    cursor = new Date(cursor.getTime() - DAY);
+  }
+
+  let longest = 0;
+  let run = 0;
+  let prev: number | null = null;
+  for (const key of Object.keys(daily).sort()) {
+    if ((daily[key]?.count ?? 0) <= 0) continue;
+    const t = atNoon(new Date(`${key}T12:00:00`).getTime()).getTime();
+    run = prev !== null && Math.round((t - prev) / DAY) === 1 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    prev = t;
+  }
+  return { current, longest: Math.max(longest, current) };
+}
+
+function wordsMilestone(words: number): { line: string; sticker: 'notebook' | 'comic' } {
+  if (words === 0) return { line: 'Your first page is waiting.', sticker: 'notebook' };
+  if (words < 60) return { line: "You've written a sticky note.", sticker: 'notebook' };
+  if (words < 300) return { line: "You've written a postcard.", sticker: 'notebook' };
+  if (words < 1000) return { line: "You've written a cover letter.", sticker: 'notebook' };
+  if (words < 2000) return { line: "You've written a short story.", sticker: 'notebook' };
+  if (words < 7500) return { line: "You've written a comic book.", sticker: 'comic' };
+  if (words < 20000) return { line: "You've written a novelette.", sticker: 'comic' };
+  if (words < 50000) return { line: "You've written a novella.", sticker: 'comic' };
+  if (words < 100000) return { line: "You've written a novel.", sticker: 'comic' };
+  return { line: "You've written a trilogy.", sticker: 'comic' };
+}
+
+function timeMilestone(min: number) {
+  if (min <= 0) return 'Every dictation buys back time.';
+  if (min < 1) return 'Enough time for a deep breath.';
+  if (min < 6) return 'Enough time for a song.';
+  if (min < 25) return 'Enough time for an album side.';
+  if (min < 60) return 'Enough time for a sitcom episode.';
+  if (min < 180) return 'Enough time for a movie.';
+  return 'Enough time for a road trip.';
+}
+
+function speedPercentile(wpm: number) {
+  if (wpm >= 150) return 1;
+  if (wpm >= 130) return 2;
+  if (wpm >= 110) return 5;
+  if (wpm >= 95) return 10;
+  if (wpm >= 75) return 25;
+  if (wpm >= 55) return 50;
+  return null;
+}
+
+// ---------------- bento cards ----------------
+
+function BentoCard({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn('relative overflow-hidden rounded-2xl border border-white/[0.07] bg-card p-6', className)}>{children}</div>;
+}
+
+function CardLabel({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <Card className="relative overflow-hidden p-4">
-      <div className={cn('pointer-events-none absolute -right-8 -top-8 size-24 rounded-full blur-2xl opacity-40', accent)} />
-      <div className="flex items-center gap-2 text-[11.5px] font-medium text-zinc-500">
-        {icon}
-        {label}
-      </div>
-      <div className="mt-2.5 text-[26px] font-semibold leading-none tracking-tight text-zinc-50 tabular-nums">{value}</div>
-      <div className="mt-2 text-[11.5px] text-zinc-500">{sub}</div>
-    </Card>
+    <div className="flex items-start justify-between gap-3">
+      <span className="text-[14px] font-semibold text-white">{children}</span>
+      {aside}
+    </div>
   );
 }
+
+const Numeral = ({ children }: { children: ReactNode }) => (
+  <div className="mt-1.5 text-[30px] font-semibold leading-tight tracking-[-0.02em] text-white tabular-nums">{children}</div>
+);
+
+const WEEKS = 17;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function Heatmap({ daily }: { daily: Record<string, { words: number; count: number }> }) {
+  const { columns, labels } = useMemo(() => {
+    const today = atNoon(Date.now());
+    const start = new Date(today.getTime() - (today.getDay() + (WEEKS - 1) * 7) * DAY);
+    const todayKey = dayKey(today);
+    const cols: { key: string; words: number; future: boolean; today: boolean }[][] = [];
+    const labels: (string | null)[] = [];
+    let max = 1;
+    for (let w = 0; w < WEEKS; w++) {
+      const col = [];
+      for (let d = 0; d < 7; d++) {
+        const date = new Date(start.getTime() + (w * 7 + d) * DAY);
+        const key = dayKey(date);
+        const words = daily[key]?.words ?? 0;
+        max = Math.max(max, words);
+        col.push({ key, words, future: date.getTime() > today.getTime(), today: key === todayKey });
+      }
+      cols.push(col);
+      const first = new Date(start.getTime() + w * 7 * DAY);
+      const prev = new Date(start.getTime() + (w - 1) * 7 * DAY);
+      labels.push(w === 0 || first.getMonth() !== prev.getMonth() ? MONTHS[first.getMonth()] : null);
+    }
+    // drop a leading label that would collide with the next month's label
+    if (labels[0] && labels.slice(1, 3).some(Boolean)) labels[0] = null;
+    return { columns: cols.map((c) => c.map((x) => ({ ...x, level: x.words <= 0 ? 0 : x.words / max }))), labels };
+  }, [daily]);
+
+  const tone = (l: number) => (l <= 0 ? 'bg-cell' : l < 0.34 ? 'bg-mint-700' : l < 0.67 ? 'bg-mint-500' : 'bg-mint-300');
+
+  return (
+    <div>
+      <div className="mb-1.5 grid gap-[4px]" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }}>
+        {labels.map((l, i) => (
+          <span key={i} className="whitespace-nowrap text-[10.5px] leading-none text-neutral-500">
+            {l ?? ''}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-flow-col gap-[4px]" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))`, gridTemplateRows: 'repeat(7, auto)' }}>
+        {columns.flat().map((c) => (
+          <span
+            key={c.key}
+            title={c.future ? undefined : `${c.key}: ${c.words} words`}
+            className={cn(
+              'aspect-square rounded-[3px]',
+              c.future ? 'invisible' : tone(c.level),
+              c.today && 'outline outline-[1.5px] outline-offset-1 outline-mint-300',
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StreakCard({ data }: { data: AppData }) {
+  const { current, longest } = useMemo(() => computeStreaks(data.stats.daily), [data.stats.daily]);
+  return (
+    <BentoCard className="row-span-2 flex flex-col">
+      <CardLabel aside={<span className="text-[14px] font-medium text-mint-400">{current > 0 ? 'Welcome back' : 'Start today'}</span>}>Streak</CardLabel>
+      <Numeral>
+        {current} {current === 1 ? 'day' : 'days'}
+      </Numeral>
+      <div className="text-[12.5px] text-neutral-400">
+        Longest: {longest} {longest === 1 ? 'day' : 'days'}
+      </div>
+      <div className="mt-auto pt-6">
+        <Heatmap daily={data.stats.daily} />
+      </div>
+    </BentoCard>
+  );
+}
+
+function WordsCard({ words }: { words: number }) {
+  const m = wordsMilestone(words);
+  return (
+    <BentoCard className="min-h-[168px]">
+      <CardLabel>Words dictated</CardLabel>
+      <Numeral>{formatNumber(words)}</Numeral>
+      <p className="max-w-[48%] text-[13px] leading-snug text-neutral-400">{m.line}</p>
+      {m.sticker === 'comic' ? (
+        <ComicSticker className="absolute bottom-3 right-6 h-[106px]" />
+      ) : (
+        <NotebookSticker className="absolute bottom-3 right-6 h-[104px]" />
+      )}
+    </BentoCard>
+  );
+}
+
+function DictationsCard({ count, savedMin, fixes }: { count: number; savedMin: number; fixes: number }) {
+  return (
+    <BentoCard className="min-h-[168px]">
+      <CardLabel aside={<span className="text-[12.5px] text-neutral-400">{formatMinutes(savedMin)} saved</span>}>Dictations</CardLabel>
+      <Numeral>{formatNumber(count)}</Numeral>
+      <p className="max-w-[46%] text-[13px] leading-snug text-neutral-400">{timeMilestone(savedMin)}</p>
+      {fixes > 0 && <p className="mt-1 text-[11.5px] text-mint-400/90">{formatNumber(fixes)} fixes by VoxFlow</p>}
+      <TurntableSticker className="absolute -bottom-1 right-4 h-[100px]" />
+    </BentoCard>
+  );
+}
+
+const GAUGE_MAX = 130;
+
+function SpeedCard({ wpm }: { wpm: number }) {
+  const pct = Math.min(100, (wpm / GAUGE_MAX) * 100);
+  const top = speedPercentile(wpm);
+  const arc = 'M 22 104 A 78 78 0 0 1 178 104';
+  return (
+    <div className="relative row-span-2 flex flex-col overflow-hidden rounded-2xl bg-forest p-6">
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-[14px] font-semibold text-white">Dictation speed</span>
+        {top !== null && <span className="text-[14px] font-medium text-mint-400">Top {top}%</span>}
+      </div>
+      <div className="relative mx-auto mt-auto w-full max-w-[230px] pb-2">
+        <svg viewBox="0 0 200 116" className="w-full" aria-hidden>
+          <path d={arc} fill="none" stroke="var(--color-forest-track)" strokeWidth="20" strokeLinecap="round" />
+          {pct > 0 && (
+            <path
+              d={arc}
+              fill="none"
+              stroke="#8fd8cd"
+              strokeWidth="20"
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray={`${pct} 100`}
+              className="transition-[stroke-dasharray] duration-700 ease-out"
+            />
+          )}
+        </svg>
+        <div className="absolute inset-x-0 bottom-3 text-center">
+          <div className="text-[32px] font-semibold leading-none tracking-[-0.02em] text-white tabular-nums">{wpm}</div>
+          <div className="mt-1.5 text-[13px] text-mint-100/75">Words per minute</div>
+        </div>
+      </div>
+      <div className="mb-auto" />
+    </div>
+  );
+}
+
+// ---------------- test pad ----------------
 
 function TestPad({ engineReady }: { engineReady: boolean }) {
   const state = useDictationState();
@@ -80,14 +282,19 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
   const res = result?.response;
 
   return (
-    <Card className="col-span-3 flex flex-col">
-      <CardHeader
-        title="Live Dictation Test Pad"
-        description="Hold to talk, or click to start/stop. Tests mic → ASR → polishing without global hotkeys."
-        icon={<Mic className="size-4" />}
-        actions={res && <Button size="sm" variant="ghost" onClick={() => setResult(null)} icon={<X className="size-3.5" />}>Clear</Button>}
-      />
-      <div className="flex flex-1 items-center gap-5 px-5 pb-5">
+    <BentoCard className="col-span-3 flex flex-col p-0">
+      <div className="flex items-start justify-between gap-4 px-6 pt-5">
+        <div>
+          <div className="text-[14px] font-semibold text-white">Quick dictation test</div>
+          <p className="mt-0.5 text-[12px] text-neutral-500">Hold to talk, or click to start/stop. Mic → ASR → polish, no hotkeys needed.</p>
+        </div>
+        {res && (
+          <Button size="sm" variant="ghost" onClick={() => setResult(null)} icon={<X className="size-3.5" />}>
+            Clear
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-1 items-center gap-5 px-6 pb-6 pt-4">
         <div className="flex flex-col items-center gap-2">
           <button
             disabled={!engineReady || busy}
@@ -95,38 +302,36 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
             onPointerUp={onUp}
             onPointerLeave={() => void onUp()}
             className={cn(
-              'relative grid size-[84px] shrink-0 place-items-center rounded-full border transition-all duration-200 disabled:opacity-40',
+              'relative grid size-[80px] shrink-0 place-items-center rounded-full transition-all duration-200 disabled:opacity-40',
               recording
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 shadow-[0_0_0_8px_rgba(16,185,129,0.06),0_0_40px_-6px_rgba(16,185,129,0.5)]'
-                : 'border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-zinc-200 hover:border-white/20 hover:shadow-[0_0_30px_-8px_rgba(139,92,246,0.5)]',
+                ? 'bg-mint-400 text-mint-950 ring-8 ring-mint-400/10'
+                : 'border border-white/[0.08] bg-raised text-neutral-100 hover:border-mint-400/40 hover:text-mint-300',
             )}
             style={recording ? { transform: `scale(${1 + level.rms * 0.08})` } : undefined}
           >
             {busy ? <Loader2 className="size-6 animate-spin" /> : recording ? <Square className="size-5 fill-current" /> : <Mic className="size-6" />}
           </button>
-          <span className="h-4 font-mono text-[11px] tabular-nums text-zinc-500">
+          <span className="h-4 font-mono text-[11px] tabular-nums text-neutral-500">
             {recording ? formatDuration(state.startedAt ? now - state.startedAt : 0) : busy ? (state.phase === 'polishing' ? 'polishing' : 'transcribing') : ''}
           </span>
         </div>
 
         <div className="min-w-0 flex-1">
           {recording ? (
-            <div className="flex h-[108px] flex-col items-center justify-center gap-3 rounded-xl border border-emerald-500/10 bg-emerald-500/[0.03]">
-              <Waveform bands={level.bands} active className="text-emerald-300" height={36} barWidth={5} gap={5} />
-              <span className="text-xs text-zinc-400">{level.speech ? 'Listening…' : 'Waiting for speech…'}</span>
+            <div className="flex h-[108px] flex-col items-center justify-center gap-3 rounded-xl bg-forest">
+              <Waveform bands={level.bands} active className="text-mint-300" height={36} barWidth={5} gap={5} />
+              <span className="text-xs text-mint-100/70">{level.speech ? 'Listening…' : 'Waiting for speech…'}</span>
             </div>
           ) : res ? (
             <div className="space-y-2.5 animate-fade-up">
-              <div className="selectable rounded-xl border border-white/[0.06] bg-black/25 p-3 text-[13.5px] leading-relaxed text-zinc-100">
-                {res.polished_text || res.raw_text || <span className="text-zinc-500">No speech detected.</span>}
+              <div className="selectable rounded-xl border border-white/[0.06] bg-[#171717] p-3 text-[13.5px] leading-relaxed text-neutral-100">
+                {res.polished_text || res.raw_text || <span className="text-neutral-500">No speech detected.</span>}
               </div>
-              {res.raw_text && res.raw_text !== res.polished_text && (
-                <DiffView raw={res.raw_text} polished={res.polished_text} className="px-1 text-xs" />
-              )}
+              {res.raw_text && res.raw_text !== res.polished_text && <DiffView raw={res.raw_text} polished={res.polished_text} className="px-1 text-xs" />}
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone="sky">ASR {res.asr_latency_ms} ms</Badge>
-                <Badge tone="violet">Polish {res.polish_latency_ms} ms</Badge>
-                <Badge tone="emerald">{res.fixes_count} fixes</Badge>
+                <Badge>ASR {res.asr_latency_ms} ms</Badge>
+                <Badge tone="teal">Polish {res.polish_latency_ms} ms</Badge>
+                <Badge tone="mint">{res.fixes_count} fixes</Badge>
                 <Badge>{res.wpm} wpm</Badge>
                 <Badge>{res.polishing_provider_used}</Badge>
                 {res.fallback_reason && <Badge tone="amber">fallback: {res.fallback_reason}</Badge>}
@@ -136,14 +341,14 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
               </div>
             </div>
           ) : (
-            <div className="flex h-[108px] flex-col justify-center rounded-xl border border-dashed border-white/[0.07] px-4 text-xs text-zinc-500">
+            <div className="flex h-[108px] flex-col justify-center rounded-xl border border-dashed border-white/[0.08] px-4 text-xs text-neutral-500">
               {error ? (
                 <span className="text-red-300">{error}</span>
               ) : !engineReady ? (
-                'The engine is offline — start it from Models & Engine.'
+                'The engine is offline — start it from Models.'
               ) : (
                 <>
-                  <span className="text-zinc-300">Try: “um so book the meeting for monday actually make that tuesday”</span>
+                  <span className="text-neutral-200">Try: “um so book the meeting for monday actually make that tuesday”</span>
                   <span className="mt-1">VoxFlow removes fillers, resolves the correction and formats the sentence.</span>
                 </>
               )}
@@ -151,51 +356,58 @@ function TestPad({ engineReady }: { engineReady: boolean }) {
           )}
         </div>
       </div>
-    </Card>
+    </BentoCard>
   );
 }
 
-function ActivityChart({ daily }: { daily: { date: string; words: number; count: number }[] }) {
-  const max = Math.max(1, ...daily.map((d) => d.words));
+function WhereCard({ categories }: { categories: { category: HistoryEntry['category']; count: number }[] }) {
+  const total = categories.reduce((a, c) => a + c.count, 0);
   return (
-    <div className="flex h-[88px] items-end gap-[3px]">
-      {daily.map((d) => (
-        <div key={d.date} className="group relative flex h-full flex-1 items-end" title={`${d.date}: ${d.words} words · ${d.count} dictations`}>
-          <div
-            className={cn(
-              'w-full rounded-[3px] transition-all',
-              d.words > 0 ? 'bg-gradient-to-t from-emerald-500/50 to-violet-400/70 group-hover:to-violet-300' : 'bg-white/[0.04]',
-            )}
-            style={{ height: d.words > 0 ? `${Math.max(8, (d.words / max) * 100)}%` : 3 }}
-          />
-        </div>
-      ))}
-    </div>
+    <BentoCard className="col-span-2 flex flex-col">
+      <CardLabel>Where you dictate</CardLabel>
+      <div className="mt-4 flex-1 space-y-3">
+        {categories.length > 0 ? (
+          categories.slice(0, 5).map((c) => (
+            <div key={c.category} className="flex items-center gap-3 text-[12px]">
+              <span className="w-24 truncate text-neutral-300">{categoryLabel(c.category)}</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-cell">
+                <div className="h-full rounded-full bg-mint-400" style={{ width: `${(c.count / Math.max(1, total)) * 100}%` }} />
+              </div>
+              <span className="w-7 text-right tabular-nums text-neutral-500">{c.count}</span>
+            </div>
+          ))
+        ) : (
+          <p className="text-[12px] text-neutral-500">App categories appear here once you start dictating.</p>
+        )}
+      </div>
+    </BentoCard>
   );
 }
+
+// ---------------- history ----------------
 
 function HistoryItem({ h }: { h: HistoryEntry }) {
   const [open, setOpen] = useState(false);
   const text = h.undone ? h.raw_text : h.polished_text;
   const changed = h.raw_text.trim() !== h.polished_text.trim();
   return (
-    <div className="group border-t border-white/[0.04] px-5 py-3 transition-colors first:border-t-0 hover:bg-white/[0.015]">
+    <div className="group border-t border-white/[0.05] px-6 py-3.5 transition-colors first:border-t-0 hover:bg-white/[0.015]">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-white/[0.06] bg-white/[0.03] text-zinc-500">
-          {h.mode === 'command' ? <Wand2 className="size-3.5 text-violet-300" /> : <AppWindow className="size-3.5" />}
+        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-raised text-neutral-400">
+          {h.mode === 'command' ? <Wand2 className="size-3.5 text-mint-300" /> : <AppWindow className="size-3.5" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className={cn('selectable text-[13px] leading-relaxed', h.undone ? 'text-zinc-400' : 'text-zinc-100')}>{text}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
-            <span className="text-zinc-400">{h.app_name || 'Unknown app'}</span>
+          <p className={cn('selectable text-[13px] leading-relaxed', h.undone ? 'text-neutral-400' : 'text-neutral-100')}>{text}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
+            <span className="text-neutral-300">{h.app_name || 'Unknown app'}</span>
             <span>·</span>
             <span>{timeAgo(h.timestamp)}</span>
             <Badge>{categoryLabel(h.category)}</Badge>
-            <Badge tone="violet">{styleLabel(h.style)}</Badge>
+            <Badge tone="teal">{styleLabel(h.style)}</Badge>
             <span>{h.words_count} words</span>
             <span>·</span>
             <span>{h.wpm} wpm</span>
-            {h.fixes_count > 0 && <Badge tone="emerald">{h.fixes_count} fixes</Badge>}
+            {h.fixes_count > 0 && <Badge tone="mint">{h.fixes_count} fixes</Badge>}
             {h.undone && <Badge tone="amber">AI edit undone</Badge>}
             {!h.injected && <Badge>not pasted</Badge>}
           </div>
@@ -236,7 +448,7 @@ function HistoryItem({ h }: { h: HistoryEntry }) {
         <div className="mt-3 space-y-3 pl-10 animate-fade-up">
           <DiffView raw={h.raw_text} polished={h.polished_text} className="text-xs" />
           <SideBySide raw={h.raw_text} polished={h.polished_text} />
-          <div className="flex gap-3 text-[11px] text-zinc-500">
+          <div className="flex gap-3 text-[11px] text-neutral-500">
             <span>ASR {h.asr_latency_ms} ms</span>
             <span>Polish {h.polish_latency_ms} ms</span>
             <span>Audio {formatDuration(h.duration_ms)}</span>
@@ -249,108 +461,64 @@ function HistoryItem({ h }: { h: HistoryEntry }) {
   );
 }
 
+const SectionTitle = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) => (
+  <div className="mb-4 mt-11 flex items-end justify-between gap-4">
+    <h2 className="text-[17px] font-semibold tracking-tight text-white">{children}</h2>
+    {aside}
+  </div>
+);
+
+// ---------------- page ----------------
+
 export function HomePage({ data, status, onNavigate }: { data: AppData; status: EngineStatus | null; onNavigate: (p: HubPage) => void }) {
-  const insights = useInsights(data);
+  const ins = useInsights(data);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(25);
   const engineReady = status?.connection === 'connected';
 
   const history = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q
-      ? data.history.filter((h) => `${h.polished_text} ${h.raw_text} ${h.app_name}`.toLowerCase().includes(q))
-      : data.history;
-    return list;
+    return q ? data.history.filter((h) => `${h.polished_text} ${h.raw_text} ${h.app_name}`.toLowerCase().includes(q)) : data.history;
   }, [data.history, query]);
 
-  const ins = insights;
-  const totalCat = ins?.categories.reduce((a, c) => a + c.count, 0) ?? 0;
+  const words = ins?.totalWords ?? data.stats.totalWords;
+  const dictations = ins?.totalDictations ?? data.stats.totalDictations;
 
   return (
-    <div className="space-y-5">
+    <div>
       <PageHeader
         title="Home"
-        description="Speak naturally anywhere — VoxFlow transcribes locally, polishes your words and types them into the active app."
         actions={
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
+          <div className="flex items-center gap-2 text-[12px] text-neutral-500">
             Hold <KeyCombo combo={data.settings.hotkeys.pushToTalk} /> to dictate
           </div>
         }
       />
 
-      <div className="grid grid-cols-4 gap-3">
-        <Kpi
-          icon={<Type className="size-3.5" />}
-          label="Total words"
-          value={formatNumber(ins?.totalWords ?? 0)}
-          sub={`${ins?.totalDictations ?? 0} dictations${ins?.streakDays ? ` · ${ins.streakDays}-day streak` : ''}`}
-          accent="bg-emerald-500"
-        />
-        <Kpi
-          icon={<Gauge className="size-3.5" />}
-          label="Average speed"
-          value={
-            <>
-              {ins?.averageWpm ?? 0}
-              <span className="ml-1 text-sm font-medium text-zinc-500">wpm</span>
-            </>
-          }
-          sub={ins && ins.averageWpm > 45 ? `${(ins.averageWpm / 45).toFixed(1)}× faster than typing` : 'vs ~45 wpm typing'}
-          accent="bg-violet-500"
-        />
-        <Kpi
-          icon={<Zap className="size-3.5" />}
-          label="Fixes by VoxFlow"
-          value={formatNumber(ins?.totalFixes ?? 0)}
-          sub="fillers, corrections & formatting"
-          accent="bg-sky-500"
-        />
-        <Kpi
-          icon={<Clock className="size-3.5" />}
-          label="Time saved"
-          value={formatMinutes(ins?.timeSavedMinutes ?? 0)}
-          sub="compared to typing at 45 wpm"
-          accent="bg-amber-500"
-        />
+      <div className="mb-6 flex border-b border-white/[0.08]">
+        <span className="-mb-px border-b-2 border-white pb-3 text-[13.5px] font-semibold text-white">Your Flow</span>
       </div>
 
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-[1fr_1fr_0.8fr] grid-rows-[auto_auto] gap-4">
+        <StreakCard data={data} />
+        <WordsCard words={words} />
+        <SpeedCard wpm={ins?.averageWpm ?? 0} />
+        <DictationsCard count={dictations} savedMin={ins?.timeSavedMinutes ?? 0} fixes={ins?.totalFixes ?? 0} />
+      </div>
+
+      <SectionTitle>Try it out</SectionTitle>
+      <div className="grid grid-cols-5 gap-4">
         <TestPad engineReady={engineReady} />
-        <Card className="col-span-2 flex flex-col">
-          <CardHeader title="Last 30 days" description="Words dictated per day" />
-          <div className="px-5">{ins && <ActivityChart daily={ins.daily} />}</div>
-          <div className="mt-4 flex-1 space-y-2 px-5 pb-5">
-            {ins && ins.categories.length > 0 ? (
-              ins.categories.slice(0, 4).map((c) => (
-                <div key={c.category} className="flex items-center gap-3 text-xs">
-                  <span className="w-28 truncate text-zinc-400">{categoryLabel(c.category)}</span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.05]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-400/70 to-violet-400/70"
-                      style={{ width: `${(c.count / Math.max(1, totalCat)) * 100}%` }}
-                    />
-                  </div>
-                  <span className="w-8 text-right tabular-nums text-zinc-500">{c.count}</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-zinc-600">App categories appear here once you start dictating.</p>
-            )}
-          </div>
-        </Card>
+        <WhereCard categories={ins?.categories ?? []} />
       </div>
 
+      <SectionTitle aside={<SearchInput value={query} onChange={setQuery} placeholder="Search history…" />}>Recent activity</SectionTitle>
       <Card>
-        <CardHeader
-          title="Recent activity"
-          description={
-            data.settings.historyRetentionDays === -1
-              ? 'History is disabled in Settings → Privacy.'
-              : 'Polished output, raw transcript diff and one-click undo of AI edits.'
-          }
-          icon={<History className="size-4" />}
-          actions={<SearchInput value={query} onChange={setQuery} placeholder="Search history…" />}
-        />
+        {data.settings.historyRetentionDays === -1 && (
+          <div className="flex items-center gap-2 border-b border-white/[0.05] px-6 py-3 text-[12px] text-neutral-500">
+            <History className="size-3.5" /> History is disabled in Settings → Privacy.
+          </div>
+        )}
         {history.length === 0 ? (
           <EmptyState
             icon={<Mic className="size-4" />}
@@ -364,7 +532,7 @@ export function HomePage({ data, status, onNavigate }: { data: AppData; status: 
               <HistoryItem key={h.id} h={h} />
             ))}
             {history.length > limit && (
-              <div className="border-t border-white/[0.04] p-2 text-center">
+              <div className="border-t border-white/[0.05] p-2 text-center">
                 <Button variant="ghost" size="sm" onClick={() => setLimit((l) => l + 25)}>
                   Show more ({history.length - limit})
                 </Button>

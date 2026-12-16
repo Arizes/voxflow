@@ -9,10 +9,10 @@ const isPill = window.location.hash.startsWith('#/pill');
 
 function NoBridge() {
   return (
-    <div className="grid h-full place-items-center p-10 text-center text-zinc-400">
+    <div className="grid h-full place-items-center p-10 text-center text-neutral-400">
       <div>
-        <p className="text-sm font-medium text-zinc-200">VoxFlow must run inside its desktop shell.</p>
-        <p className="mt-1 text-xs">Start it with <code className="font-mono text-zinc-300">npm run dev</code>.</p>
+        <p className="text-sm font-medium text-neutral-200">VoxFlow must run inside its desktop shell.</p>
+        <p className="mt-1 text-xs">Start it with <code className="font-mono text-neutral-300">npm run dev</code>.</p>
       </div>
     </div>
   );

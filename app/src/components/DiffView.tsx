@@ -7,7 +7,7 @@ export function DiffView({ raw, polished, className }: { raw: string; polished: 
     <p className={cn('selectable whitespace-pre-wrap text-[13px] leading-relaxed', className)}>
       {tokens.map((t, i) =>
         t.kind === 'same' ? (
-          <span key={i} className="text-zinc-300">
+          <span key={i} className="text-neutral-300">
             {t.text}
           </span>
         ) : t.kind === 'removed' ? (
@@ -15,7 +15,7 @@ export function DiffView({ raw, polished, className }: { raw: string; polished: 
             {t.text}
           </span>
         ) : (
-          <span key={i} className="rounded-sm bg-emerald-500/12 px-0.5 text-emerald-200">
+          <span key={i} className="rounded-sm bg-mint-500/12 px-0.5 text-mint-200">
             {t.text}
           </span>
         ),
@@ -27,13 +27,13 @@ export function DiffView({ raw, polished, className }: { raw: string; polished: 
 export function SideBySide({ raw, polished }: { raw: string; polished: string }) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <div className="rounded-xl border border-white/[0.05] bg-black/20 p-3">
-        <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Raw transcript</div>
-        <p className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-400">{raw || '—'}</p>
+      <div className="rounded-xl border border-white/[0.05] bg-[#171717] p-3">
+        <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Raw transcript</div>
+        <p className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-400">{raw || '—'}</p>
       </div>
-      <div className="rounded-xl border border-emerald-500/10 bg-emerald-500/[0.03] p-3">
-        <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-emerald-400/80">Polished</div>
-        <p className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-zinc-100">{polished || '—'}</p>
+      <div className="rounded-xl border border-mint-500/10 bg-mint-500/[0.03] p-3">
+        <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-mint-400/80">Polished</div>
+        <p className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-neutral-100">{polished || '—'}</p>
       </div>
     </div>
   );

@@ -54,21 +54,21 @@ function ModelCard({
     <div
       className={cn(
         'relative rounded-2xl border p-4 transition-all',
-        active ? 'border-emerald-500/30 bg-emerald-500/[0.04] shadow-[0_0_32px_-12px_rgba(16,185,129,0.5)]' : 'border-white/[0.06] bg-white/[0.015]',
+        active ? 'border-mint-500/30 bg-forest/40' : 'border-white/[0.06] bg-white/[0.015]',
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <h4 className="text-[13.5px] font-semibold text-zinc-100">{m.name}</h4>
+            <h4 className="text-[13.5px] font-semibold text-neutral-100">{m.name}</h4>
             {m.recommended && (
-              <Badge tone="emerald">
+              <Badge tone="mint">
                 <Sparkles className="size-2.5" /> Recommended
               </Badge>
             )}
-            {active && <Badge tone="emerald"><Check className="size-2.5" /> Active</Badge>}
+            {active && <Badge tone="mint"><Check className="size-2.5" /> Active</Badge>}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-zinc-500">{m.description}</p>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-500">{m.description}</p>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -81,9 +81,9 @@ function ModelCard({
         {m.downloading ? (
           <div className="flex flex-1 items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
-              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-violet-400 transition-[width] duration-300" style={{ width: `${pct}%` }} />
+              <div className="h-full rounded-full bg-mint-400 transition-[width] duration-300" style={{ width: `${pct}%` }} />
             </div>
-            <span className="w-10 text-right font-mono text-[11px] tabular-nums text-zinc-400">{pct}%</span>
+            <span className="w-10 text-right font-mono text-[11px] tabular-nums text-neutral-400">{pct}%</span>
           </div>
         ) : m.installed ? (
           <>
@@ -178,18 +178,18 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
       <Card>
         <div className="grid grid-cols-4 divide-x divide-white/[0.05]">
           {[
-            { label: 'Status', value: status?.connection ?? '—', tone: cn('capitalize', connected ? 'text-emerald-300' : 'text-amber-300') },
+            { label: 'Status', value: status?.connection ?? '—', tone: cn('capitalize', connected ? 'text-mint-300' : 'text-amber-300') },
             { label: 'Mode', value: status ? (status.managed ? 'Managed sidecar' : 'External process') : '—' },
             { label: 'Live events', value: status?.wsConnected ? 'Streaming' : 'Disconnected' },
             { label: 'Version', value: status?.health ? `v${status.health.version} · ${status.health.platform}` : '—' },
           ].map((x) => (
             <div key={x.label} className="px-5 py-3.5">
-              <div className="text-[11px] text-zinc-500">{x.label}</div>
-              <div className={cn('mt-1 text-[13px] font-medium text-zinc-200', x.tone)}>{x.value}</div>
+              <div className="text-[11px] text-neutral-500">{x.label}</div>
+              <div className={cn('mt-1 text-[13px] font-medium text-neutral-200', x.tone)}>{x.value}</div>
             </div>
           ))}
         </div>
-        {!connected && status?.message && <div className="border-t border-white/[0.05] px-5 py-2.5 text-xs text-zinc-500">{status.message}</div>}
+        {!connected && status?.message && <div className="border-t border-white/[0.05] px-5 py-2.5 text-xs text-neutral-500">{status.message}</div>}
       </Card>
 
       <Card>
@@ -202,7 +202,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
         {error && <div className="mx-5 mb-3 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2 text-xs text-red-200">{error}</div>}
         <div className="grid grid-cols-2 gap-3 px-5 pb-5">
           {!connected ? (
-            <div className="col-span-2 flex items-center gap-2 py-8 text-xs text-zinc-500 justify-center">
+            <div className="col-span-2 flex items-center gap-2 py-8 text-xs text-neutral-500 justify-center">
               {status?.connection === 'starting' ? <Spinner /> : null}
               {status?.connection === 'starting' ? 'Waiting for the engine…' : 'Engine offline — models will appear once it is running.'}
             </div>
@@ -238,7 +238,7 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
           description="Cleanup is never a gate: if an LLM is slow, chatty or changes meaning, VoxFlow falls back to the built-in engine automatically."
           icon={<Sparkles className="size-4" />}
           actions={
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <div className="flex items-center gap-2 text-xs text-neutral-400">
               Polishing <Toggle checked={s.polishing.enabled} onChange={(v) => setPolishing({ enabled: v })} />
             </div>
           }
@@ -253,21 +253,21 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
                 onClick={() => setPolishing({ provider: p.id })}
                 className={cn(
                   'rounded-xl border p-3.5 text-left transition-all',
-                  sel ? 'border-violet-400/40 bg-violet-500/[0.08] shadow-[0_0_24px_-10px_rgba(139,92,246,0.7)]' : 'border-white/[0.06] bg-white/[0.015] hover:border-white/15',
+                  sel ? 'border-mint-400/40 bg-forest/70' : 'border-white/[0.06] bg-white/[0.015] hover:border-white/15',
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <Icon className={cn('size-4', sel ? 'text-violet-300' : 'text-zinc-500')} />
-                  <span className="text-[13px] font-medium text-zinc-100">{p.title}</span>
+                  <Icon className={cn('size-4', sel ? 'text-mint-300' : 'text-neutral-500')} />
+                  <span className="text-[13px] font-medium text-neutral-100">{p.title}</span>
                 </div>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-zinc-500">{p.desc}</p>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-neutral-500">{p.desc}</p>
               </button>
             );
           })}
         </div>
 
         {s.polishing.enabled && s.polishing.provider !== 'deterministic' && (
-          <div className="mx-5 mt-4 space-y-3 rounded-xl border border-white/[0.05] bg-black/20 p-4 animate-fade-up">
+          <div className="mx-5 mt-4 space-y-3 rounded-xl border border-white/[0.05] bg-[#171717] p-4 animate-fade-up">
             {s.polishing.provider === 'openai_compatible' && (
               <div className="flex flex-wrap gap-1.5">
                 {CLOUD_PRESETS.map((p) => (
@@ -305,8 +305,8 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
               )}
             </div>
             {s.polishing.provider === 'ollama' && (
-              <p className="text-[11px] text-zinc-600">
-                Install Ollama, then run <code className="font-mono text-zinc-400">ollama pull qwen3:1.7b</code>. Qwen3 1.7B/4B, Gemma 3 and Llama 3.2 3B work well.
+              <p className="text-[11px] text-neutral-600">
+                Install Ollama, then run <code className="font-mono text-neutral-400">ollama pull qwen3:1.7b</code>. Qwen3 1.7B/4B, Gemma 3 and Llama 3.2 3B work well.
               </p>
             )}
           </div>
@@ -316,12 +316,12 @@ export function ModelsPage({ data, status }: { data: AppData; status: EngineStat
           <Button size="sm" onClick={testPolish} loading={testing} disabled={!connected} icon={<Zap className="size-3" />}>
             Test polishing
           </Button>
-          {testing && <Loader2 className="size-3.5 animate-spin text-zinc-500" />}
+          {testing && <Loader2 className="size-3.5 animate-spin text-neutral-500" />}
           {testError && <span className="text-xs text-red-300">{testError}</span>}
           {testResult && !testing && (
             <div className="flex min-w-0 flex-1 items-center gap-2 text-xs animate-fade-up">
-              <span className="truncate text-zinc-200">“{testResult.polished_text}”</span>
-              <Badge tone="violet">{testResult.polish_latency_ms} ms</Badge>
+              <span className="truncate text-neutral-200">“{testResult.polished_text}”</span>
+              <Badge tone="teal">{testResult.polish_latency_ms} ms</Badge>
               <Badge>{testResult.polishing_provider_used}</Badge>
               {testResult.fallback_reason && <Badge tone="amber">fallback: {testResult.fallback_reason}</Badge>}
             </div>

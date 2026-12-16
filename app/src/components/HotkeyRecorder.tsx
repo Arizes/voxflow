@@ -94,20 +94,20 @@ export function HotkeyRecorder({ value, onChange }: { value: string; onChange: (
       className={cn(
         'flex h-8 min-w-[168px] items-center justify-between gap-3 rounded-lg border px-2.5 transition-all',
         recording
-          ? 'border-violet-400/50 bg-violet-500/10 ring-2 ring-violet-500/15'
-          : 'border-white/[0.07] bg-black/30 hover:border-white/15',
+          ? 'border-mint-400/50 bg-mint-500/10 ring-2 ring-mint-500/15'
+          : 'border-white/[0.07] bg-[#161616] hover:border-white/15',
       )}
     >
       {recording ? (
         preview.length ? (
           <KeyCombo combo={preview.join('+')} />
         ) : (
-          <span className="text-xs text-violet-300">Press shortcut…</span>
+          <span className="text-xs text-mint-300">Press shortcut…</span>
         )
       ) : (
         <KeyCombo combo={value} />
       )}
-      <Keyboard className={cn('size-3.5', recording ? 'text-violet-300' : 'text-zinc-600')} />
+      <Keyboard className={cn('size-3.5', recording ? 'text-mint-300' : 'text-neutral-600')} />
     </button>
   );
 }

@@ -81,7 +81,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
           icon={<Keyboard className="size-4" />}
           actions={
             hk && (
-              <Badge tone={hk.backend === 'uiohook' ? 'emerald' : hk.backend === 'globalShortcut' ? 'amber' : 'red'}>
+              <Badge tone={hk.backend === 'uiohook' ? 'mint' : hk.backend === 'globalShortcut' ? 'amber' : 'red'}>
                 {hk.backend === 'uiohook' ? 'Native hook · hold supported' : hk.backend === 'globalShortcut' ? 'Fallback · toggle mode' : 'Hotkeys unavailable'}
               </Badge>
             )
@@ -109,7 +109,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
                     onClick={() => setHotkey('pushToTalk')(p)}
                     className={cn(
                       'rounded px-1.5 py-px font-mono text-[10.5px] transition-colors',
-                      s.hotkeys.pushToTalk === p ? 'bg-violet-500/15 text-violet-200' : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200',
+                      s.hotkeys.pushToTalk === p ? 'bg-forest text-mint-200' : 'bg-white/[0.04] text-neutral-400 hover:text-neutral-200',
                     )}
                   >
                     {p}
@@ -138,9 +138,9 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
                 step={50}
                 value={s.hotkeys.holdThresholdMs}
                 onChange={(e) => update({ hotkeys: { holdThresholdMs: Number(e.target.value) } })}
-                className="w-36 accent-violet-400"
+                className="w-36 accent-mint-400"
               />
-              <span className="w-14 text-right font-mono text-xs text-zinc-400">{s.hotkeys.holdThresholdMs} ms</span>
+              <span className="w-14 text-right font-mono text-xs text-neutral-400">{s.hotkeys.holdThresholdMs} ms</span>
             </div>
           </SettingRow>
           <SettingRow title="Double-tap window" description="Two taps within this window lock hands-free recording.">
@@ -152,9 +152,9 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
                 step={50}
                 value={s.hotkeys.doubleTapWindowMs}
                 onChange={(e) => update({ hotkeys: { doubleTapWindowMs: Number(e.target.value) } })}
-                className="w-36 accent-violet-400"
+                className="w-36 accent-mint-400"
               />
-              <span className="w-14 text-right font-mono text-xs text-zinc-400">{s.hotkeys.doubleTapWindowMs} ms</span>
+              <span className="w-14 text-right font-mono text-xs text-neutral-400">{s.hotkeys.doubleTapWindowMs} ms</span>
             </div>
           </SettingRow>
         </div>
@@ -219,7 +219,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
                     onBlur={(e) => update({ clipboardRestoreDelayMs: Math.min(3000, Math.max(150, Number(e.target.value) || 450)) })}
                     className="w-20 text-right"
                   />
-                  <span className="text-xs text-zinc-500">ms</span>
+                  <span className="text-xs text-neutral-500">ms</span>
                 </div>
               )}
               <Toggle checked={s.restoreClipboard} onChange={(v) => update({ restoreClipboard: v })} />
@@ -285,7 +285,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
             </Button>
           </SettingRow>
           <SettingRow title="API keys" description="Cloud keys are stored locally and only sent to the endpoint you configure.">
-            <Badge tone="emerald">
+            <Badge tone="mint">
               <Lock className="size-2.5" /> Local only
             </Badge>
           </SettingRow>

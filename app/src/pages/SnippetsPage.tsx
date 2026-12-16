@@ -46,12 +46,12 @@ function SnippetModal({ snippet, onClose }: { snippet: Snippet | null; onClose: 
           <Textarea rows={4} value={expansion} onChange={(e) => setExpansion(e.target.value)} placeholder="https://cal.com/your-name/30min" className="font-mono text-xs" />
         </Field>
         {trigger && expansion && (
-          <div className="rounded-xl border border-white/[0.05] bg-black/20 p-3">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="rounded-xl border border-white/[0.05] bg-[#171717] p-3">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">
               <Mic className="size-3" /> Live preview
             </div>
-            <p className="text-xs text-zinc-500">“{sample}”</p>
-            <p className="selectable mt-1.5 whitespace-pre-wrap text-[13px] text-zinc-100">{expand(sample, trigger, expansion)}</p>
+            <p className="text-xs text-neutral-500">“{sample}”</p>
+            <p className="selectable mt-1.5 whitespace-pre-wrap text-[13px] text-neutral-100">{expand(sample, trigger, expansion)}</p>
           </div>
         )}
       </div>
@@ -83,15 +83,15 @@ export function SnippetsPage({ data }: { data: AppData }) {
       />
 
       <Card className="mb-4 p-4">
-        <div className="mb-2 text-[11.5px] font-medium text-zinc-400">Try your snippets</div>
+        <div className="mb-2 text-[11.5px] font-medium text-neutral-400">Try your snippets</div>
         <Input value={tryText} onChange={(e) => setTryText(e.target.value)} placeholder="Type a sentence containing a trigger, e.g. “book time on my calendar please”" />
-        {tryText && <p className="selectable mt-2.5 whitespace-pre-wrap px-1 text-[13px] text-zinc-100 animate-fade-up">{preview}</p>}
+        {tryText && <p className="selectable mt-2.5 whitespace-pre-wrap px-1 text-[13px] text-neutral-100 animate-fade-up">{preview}</p>}
       </Card>
 
       <Card>
         <div className="flex items-center justify-between gap-4 border-b border-white/[0.05] px-5 py-3">
           <SearchInput value={query} onChange={setQuery} placeholder="Search snippets…" />
-          <span className="text-xs text-zinc-500">{data.snippets.length} snippets</span>
+          <span className="text-xs text-neutral-500">{data.snippets.length} snippets</span>
         </div>
         {list.length === 0 ? (
           <EmptyState
@@ -102,18 +102,18 @@ export function SnippetsPage({ data }: { data: AppData }) {
         ) : (
           <div className="grid grid-cols-2 gap-3 p-4">
             {list.map((s) => (
-              <div key={s.id} className="group rounded-xl border border-white/[0.05] bg-black/20 p-3.5 transition-colors hover:border-white/10">
+              <div key={s.id} className="group rounded-xl border border-white/[0.05] bg-[#171717] p-3.5 transition-colors hover:border-white/10">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Mic className="size-3.5 text-emerald-400/80" />
-                    <span className="font-medium text-zinc-100">“{s.trigger}”</span>
+                    <Mic className="size-3.5 text-mint-400/80" />
+                    <span className="font-medium text-neutral-100">“{s.trigger}”</span>
                   </div>
                   <div className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                     <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditing(s)} icon={<Pencil className="size-3" />} />
                     <Button variant="ghost" size="icon" className="h-6 w-6 hover:text-red-300" onClick={() => vf().data.removeSnippet(s.id)} icon={<Trash2 className="size-3" />} />
                   </div>
                 </div>
-                <p className="selectable mt-2 line-clamp-3 whitespace-pre-wrap break-all font-mono text-[11.5px] leading-relaxed text-zinc-400">{s.expansion}</p>
+                <p className="selectable mt-2 line-clamp-3 whitespace-pre-wrap break-all font-mono text-[11.5px] leading-relaxed text-neutral-400">{s.expansion}</p>
               </div>
             ))}
           </div>

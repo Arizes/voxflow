@@ -1,86 +1,140 @@
-import {
-  BookA,
-  Boxes,
-  Cpu,
-  FlaskConical,
-  Home,
-  Palette,
-  RotateCw,
-  Settings,
-  TextQuote,
-} from 'lucide-react';
-import type { EngineStatus, HubPage } from '../../shared/types';
+import { BookA, Check, Cpu, LayoutGrid, RotateCw, Scissors, Settings, Type, WandSparkles } from 'lucide-react';
+import type { AppData, EngineStatus, HubPage } from '../../shared/types';
 import { vf } from '../lib/bridge';
 import { cn } from '../lib/utils';
-import { KeyCombo } from './ui';
 
-const NAV: { id: HubPage; label: string; icon: typeof Home }[] = [
-  { id: 'home', label: 'Home & Insights', icon: Home },
+const NAV: { id: HubPage; label: string; icon: typeof LayoutGrid }[] = [
+  { id: 'home', label: 'Home', icon: LayoutGrid },
   { id: 'dictionary', label: 'Dictionary', icon: BookA },
-  { id: 'snippets', label: 'Snippets', icon: TextQuote },
-  { id: 'styles', label: 'Styles & Apps', icon: Palette },
-  { id: 'playground', label: 'Command Mode', icon: FlaskConical },
-  { id: 'models', label: 'Models & Engine', icon: Cpu },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'snippets', label: 'Snippets', icon: Scissors },
+  { id: 'styles', label: 'Style', icon: Type },
+  { id: 'playground', label: 'Transforms', icon: WandSparkles },
+  { id: 'models', label: 'Models', icon: Cpu },
 ];
+
+/** Vertical waveform-bars brand mark. */
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 22 20" className={cn('h-[18px] w-auto', className)} fill="currentColor" aria-hidden>
+      <rect x="0" y="6" width="2.6" height="8" rx="1.3" />
+      <rect x="4.8" y="2" width="2.6" height="16" rx="1.3" />
+      <rect x="9.6" y="5" width="2.6" height="10" rx="1.3" />
+      <rect x="14.4" y="0" width="2.6" height="20" rx="1.3" />
+      <rect x="19.2" y="7" width="2.6" height="6" rx="1.3" />
+    </svg>
+  );
+}
 
 export function Logo() {
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="relative grid size-7 place-items-center rounded-lg bg-gradient-to-br from-zinc-800 to-zinc-950 border border-white/10 shadow-[0_4px_16px_-4px_rgba(139,92,246,0.45)]">
-        <div className="flex items-center gap-[2px]">
-          {[5, 9, 13, 9, 5].map((h, i) => (
-            <span
-              key={i}
-              className="w-[2px] rounded-full"
-              style={{ height: h, background: `color-mix(in oklab, #34d399 ${100 - i * 25}%, #a78bfa)` }}
-            />
-          ))}
-        </div>
-      </div>
-      <div className="leading-none">
-        <div className="text-[14px] font-semibold tracking-tight text-zinc-50">VoxFlow</div>
-        <div className="mt-0.5 text-[10px] font-medium text-zinc-500">local-first dictation</div>
-      </div>
+    <div className="flex items-center gap-2 text-white">
+      <LogoMark />
+      <span className="text-[19px] font-bold leading-none tracking-[-0.02em]">VoxFlow</span>
     </div>
   );
 }
 
+/** Compact engine status chip for the top bar. */
 export function EngineStatusPill({ status }: { status: EngineStatus | null }) {
   const c = status?.connection ?? 'starting';
   const tone = {
-    connected: { dot: 'bg-emerald-400', text: 'text-emerald-300', label: 'Connected' },
-    starting: { dot: 'bg-amber-400 animate-pulse-dot', text: 'text-amber-300', label: 'Starting' },
-    offline: { dot: 'bg-zinc-500', text: 'text-zinc-400', label: 'Offline' },
-    error: { dot: 'bg-red-400', text: 'text-red-300', label: 'Error' },
+    connected: { dot: 'bg-mint-400', label: 'Engine ready' },
+    starting: { dot: 'bg-amber-400 animate-pulse-dot', label: 'Engine starting' },
+    offline: { dot: 'bg-neutral-500', label: 'Engine offline' },
+    error: { dot: 'bg-red-400', label: 'Engine error' },
   }[c];
   const model = status?.health?.active_model;
-  const loaded = status?.health?.model_loaded;
+  const restartable = c === 'error' || c === 'offline';
   return (
-    <div className="glass rounded-xl px-3 py-2.5" title={status?.message}>
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className={cn('size-1.5 rounded-full', tone.dot)} />
-          <span className={cn('text-xs font-medium', tone.text)}>Engine {tone.label}</span>
-        </div>
-        {(c === 'error' || c === 'offline') && (
-          <button
-            className="text-zinc-500 hover:text-zinc-200 transition-colors"
-            title="Restart engine"
-            onClick={() => vf().engine.restart()}
-          >
-            <RotateCw className="size-3" />
-          </button>
-        )}
+    <button
+      type="button"
+      disabled={!restartable}
+      onClick={() => restartable && vf().engine.restart()}
+      title={restartable ? 'Restart engine' : status?.message || (model ? `Model: ${model}` : undefined)}
+      className="no-drag flex h-7 items-center gap-2 rounded-full px-2.5 text-[11.5px] font-medium text-neutral-400 transition-colors enabled:hover:bg-white/[0.05] enabled:hover:text-neutral-200 disabled:cursor-default"
+    >
+      <span className={cn('size-1.5 rounded-full', tone.dot)} />
+      {tone.label}
+      {c === 'connected' && model && <span className="max-w-40 truncate text-neutral-600">· {model}</span>}
+      {restartable && <RotateCw className="size-3" />}
+    </button>
+  );
+}
+
+/** Window top bar: drag region + status chip + the single muted lilac "local & free" pill. */
+export function TopBar({ status }: { status: EngineStatus | null }) {
+  const platform = vf().platform;
+  return (
+    <header
+      className={cn(
+        'drag flex h-11 shrink-0 items-center justify-end gap-2',
+        platform === 'darwin' ? 'pl-20 pr-4' : 'pl-4 pr-[150px]',
+      )}
+    >
+      <EngineStatusPill status={status} />
+      <span className="no-drag inline-flex h-7 items-center rounded-lg bg-lilac-bg px-3 text-[12px] font-medium text-lilac">
+        100% Local · Free
+      </span>
+    </header>
+  );
+}
+
+// ---------------- Setup checklist ----------------
+
+function SetupChecklist({ data, status, onNavigate }: { data: AppData | null; status: EngineStatus | null; onNavigate: (p: HubPage) => void }) {
+  if (!data) return null;
+  const items: { label: string; done: boolean; page: HubPage }[] = [
+    { label: 'Download local ASR model', done: !!status?.health?.active_model, page: 'models' },
+    { label: 'Select microphone', done: data.settings.microphoneId !== null, page: 'settings' },
+    { label: 'Add a dictionary word', done: data.dictionary.length > 0, page: 'dictionary' },
+    { label: 'Test dictation', done: data.stats.totalDictations > 0, page: 'home' },
+  ];
+  const done = items.filter((i) => i.done).length;
+  if (done === items.length) return null;
+
+  return (
+    <div className="mx-2.5 mb-3 rounded-xl border border-white/[0.06] bg-well px-4 pb-3 pt-3.5">
+      <div className="text-[12px] font-semibold text-white">Set up VoxFlow</div>
+      <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-[#2a2a2a]">
+        <div className="h-full rounded-full bg-mint-400 transition-[width] duration-500" style={{ width: `${(done / items.length) * 100}%` }} />
       </div>
-      <div className="mt-1 truncate text-[11px] text-zinc-500">
-        {c === 'connected'
-          ? model
-            ? `${model}${loaded ? '' : ' · not loaded'}`
-            : 'No model selected'
-          : status?.message || 'Waiting for engine…'}
-      </div>
+      <ul className="mt-3 space-y-0.5">
+        {items.map((it) => (
+          <li key={it.label}>
+            <button
+              type="button"
+              onClick={() => onNavigate(it.page)}
+              className="flex w-full items-center gap-2.5 rounded-md py-1.5 text-left text-[11.5px] transition-colors hover:text-white"
+            >
+              <span
+                className={cn(
+                  'grid size-[17px] shrink-0 place-items-center rounded-full border transition-colors',
+                  it.done ? 'border-mint-400 bg-mint-400 text-mint-950' : 'border-neutral-500',
+                )}
+              >
+                {it.done && <Check className="size-2.5" strokeWidth={3.5} />}
+              </span>
+              <span className={cn(it.done ? 'text-neutral-500 line-through decoration-neutral-600' : 'text-neutral-200')}>{it.label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
+  );
+}
+
+function NavButton({ active, onClick, icon: Icon, label }: { active: boolean; onClick: () => void; icon: typeof LayoutGrid; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13.5px] font-medium transition-colors',
+        active ? 'bg-raised text-white' : 'text-neutral-300 hover:bg-white/[0.04] hover:text-white',
+      )}
+    >
+      <Icon className={cn('size-[17px]', active ? 'text-white' : 'text-neutral-400')} strokeWidth={1.8} />
+      {label}
+    </button>
   );
 }
 
@@ -88,51 +142,26 @@ export function Sidebar({
   page,
   onNavigate,
   status,
-  pttHotkey,
+  data,
 }: {
   page: HubPage;
   onNavigate: (p: HubPage) => void;
   status: EngineStatus | null;
-  pttHotkey: string;
+  data: AppData | null;
 }) {
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col border-r border-white/[0.05] bg-obsidian-900/60">
-      <div className="drag h-10 shrink-0" />
-      <div className="px-4 pb-4">
+    <aside className="flex w-[218px] shrink-0 flex-col bg-shell">
+      <div className="px-5 pb-6 pt-2">
         <Logo />
       </div>
-      <div className="px-3 pb-3">
-        <EngineStatusPill status={status} />
-      </div>
-      <nav className="flex-1 space-y-0.5 px-2.5 py-1">
-        {NAV.map((n) => {
-          const Icon = n.icon;
-          const active = n.id === page;
-          return (
-            <button
-              key={n.id}
-              onClick={() => onNavigate(n.id)}
-              className={cn(
-                'group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 h-8 text-[13px] font-medium transition-all',
-                active ? 'bg-white/[0.07] text-zinc-50' : 'text-zinc-400 hover:bg-white/[0.035] hover:text-zinc-200',
-              )}
-            >
-              {active && <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-gradient-to-b from-emerald-400 to-violet-400" />}
-              <Icon className={cn('size-4 transition-colors', active ? 'text-zinc-200' : 'text-zinc-500 group-hover:text-zinc-400')} strokeWidth={1.75} />
-              {n.label}
-            </button>
-          );
-        })}
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5">
+        {NAV.map((n) => (
+          <NavButton key={n.id} active={n.id === page} onClick={() => onNavigate(n.id)} icon={n.icon} label={n.label} />
+        ))}
       </nav>
-      <div className="m-3 rounded-xl border border-white/[0.05] bg-white/[0.02] p-3">
-        <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-          <Boxes className="size-3" /> Dictate anywhere
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
-          <span>Hold</span>
-          <KeyCombo combo={pttHotkey} />
-        </div>
-        <div className="mt-1.5 text-[10.5px] text-zinc-600">Double-tap to lock hands-free · Esc cancels</div>
+      <SetupChecklist data={data} status={status} onNavigate={onNavigate} />
+      <div className="mx-2.5 border-t border-white/[0.07] pb-3 pt-2">
+        <NavButton active={page === 'settings'} onClick={() => onNavigate('settings')} icon={Settings} label="Settings" />
       </div>
     </aside>
   );

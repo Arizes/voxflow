@@ -106,8 +106,8 @@ function CategoryCard({ category, style, onChange }: { category: (typeof CATEGOR
             className={cn(
               'h-7 rounded-lg border px-2.5 text-xs font-medium transition-all',
               style === s.id
-                ? 'border-violet-400/40 bg-violet-500/15 text-violet-100 shadow-[0_0_16px_-6px_rgba(139,92,246,0.7)]'
-                : 'border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:border-white/15 hover:text-zinc-200',
+                ? 'border-mint-400/40 bg-forest text-mint-100'
+                : 'border-white/[0.06] bg-white/[0.02] text-neutral-400 hover:border-white/15 hover:text-neutral-200',
             )}
           >
             {s.label}
@@ -115,8 +115,8 @@ function CategoryCard({ category, style, onChange }: { category: (typeof CATEGOR
         ))}
       </div>
       <div className="mt-4 flex-1 space-y-2 px-5 pb-5">
-        <div className="rounded-lg bg-black/25 px-3 py-2 text-xs italic leading-relaxed text-zinc-500">“{ex.raw}”</div>
-        <div key={style} className="selectable whitespace-pre-wrap rounded-lg border border-emerald-500/10 bg-emerald-500/[0.035] px-3 py-2 text-[13px] leading-relaxed text-zinc-100 animate-fade-up">
+        <div className="rounded-lg bg-[#171717] px-3 py-2 text-xs italic leading-relaxed text-neutral-500">“{ex.raw}”</div>
+        <div key={style} className="selectable whitespace-pre-wrap rounded-lg border border-mint-500/10 bg-mint-500/[0.035] px-3 py-2 text-[13px] leading-relaxed text-neutral-100 animate-fade-up">
           {ex.out[style]}
         </div>
       </div>
@@ -180,13 +180,13 @@ export function StylesPage({ data }: { data: AppData }) {
           }
         />
         {detected && (
-          <div className="mx-5 mb-3 flex items-center gap-3 rounded-xl border border-violet-500/15 bg-violet-500/[0.05] px-3 py-2.5 text-xs animate-fade-up">
+          <div className="mx-5 mb-3 flex items-center gap-3 rounded-xl border border-mint-500/15 bg-mint-500/[0.05] px-3 py-2.5 text-xs animate-fade-up">
             <div className="min-w-0 flex-1">
-              <div className="font-medium text-zinc-100">{detected.app_name || 'Unknown process'}</div>
-              <div className="truncate text-zinc-500">{detected.window_title || '(no title)'}</div>
+              <div className="font-medium text-neutral-100">{detected.app_name || 'Unknown process'}</div>
+              <div className="truncate text-neutral-500">{detected.window_title || '(no title)'}</div>
             </div>
             <Badge>{categoryLabel(detected.category)}</Badge>
-            <Badge tone="violet">{STYLES.find((s) => s.id === detected.style)?.label}</Badge>
+            <Badge tone="teal">{STYLES.find((s) => s.id === detected.style)?.label}</Badge>
             <Badge tone="sky">paste {detected.pasteChord}</Badge>
             <Button size="sm" variant="secondary" onClick={() => { addOverride({ match: detected.app_name, category: detected.category }); setDetected(null); }}>
               Add override
@@ -195,10 +195,10 @@ export function StylesPage({ data }: { data: AppData }) {
         )}
         <div className="px-5 pb-4">
           {rules.appOverrides.length === 0 ? (
-            <p className="py-6 text-center text-xs text-zinc-600">No overrides. Category styles apply to every app.</p>
+            <p className="py-6 text-center text-xs text-neutral-600">No overrides. Category styles apply to every app.</p>
           ) : (
             <div className="overflow-hidden rounded-xl border border-white/[0.05]">
-              <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr_36px] gap-2 bg-white/[0.02] px-3 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">
+              <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr_36px] gap-2 bg-white/[0.02] px-3 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">
                 <span>App / title contains</span>
                 <span>Category</span>
                 <span>Style</span>

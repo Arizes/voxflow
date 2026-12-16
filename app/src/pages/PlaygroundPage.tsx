@@ -133,7 +133,7 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
         title="Command Mode & Playground"
         description="Test the polishing pipeline on messy speech, or try Command Mode transforms on text. Nothing here is pasted anywhere."
         actions={
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
+          <div className="flex items-center gap-2 text-xs text-neutral-500">
             Select text anywhere, hold <KeyCombo combo={data.settings.hotkeys.commandMode} />
           </div>
         }
@@ -187,8 +187,8 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
                   className={cn(
                     'h-7 rounded-lg border px-2.5 text-xs font-medium transition-all',
                     transformId === t.id && !customInstruction
-                      ? 'border-violet-400/40 bg-violet-500/15 text-violet-100'
-                      : 'border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:text-zinc-200',
+                      ? 'border-mint-400/40 bg-forest text-mint-100'
+                      : 'border-white/[0.06] bg-white/[0.02] text-neutral-400 hover:text-neutral-200',
                   )}
                 >
                   {t.name}
@@ -196,7 +196,7 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
                 {!t.builtin && (
                   <button
                     onClick={() => vf().data.removeTransform(t.id)}
-                    className="absolute -right-1.5 -top-1.5 hidden size-4 place-items-center rounded-full bg-zinc-800 text-zinc-400 hover:text-red-300 group-hover:grid"
+                    className="absolute -right-1.5 -top-1.5 hidden size-4 place-items-center rounded-full bg-neutral-800 text-neutral-400 hover:text-red-300 group-hover:grid"
                   >
                     <Trash2 className="size-2.5" />
                   </button>
@@ -232,7 +232,7 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
                 <button
                   key={s}
                   onClick={() => setRaw(s)}
-                  className="max-w-[260px] truncate rounded-md border border-white/[0.05] bg-white/[0.02] px-2 py-0.5 text-[11px] text-zinc-500 transition-colors hover:border-white/10 hover:text-zinc-300"
+                  className="max-w-[260px] truncate rounded-md border border-white/[0.05] bg-white/[0.02] px-2 py-0.5 text-[11px] text-neutral-500 transition-colors hover:border-white/10 hover:text-neutral-300"
                 >
                   {s}
                 </button>
@@ -252,8 +252,8 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
             >
               {recording ? 'Stop' : transcribing ? 'Working…' : 'Dictate'}
             </Button>
-            {recording && <Waveform bands={level.bands} active className="mx-auto text-emerald-300" height={22} />}
-            <span className="text-center text-[10.5px] text-zinc-600">Ctrl+Enter to run</span>
+            {recording && <Waveform bands={level.bands} active className="mx-auto text-mint-300" height={22} />}
+            <span className="text-center text-[10.5px] text-neutral-600">Ctrl+Enter to run</span>
           </div>
         </div>
       </Card>
@@ -267,9 +267,9 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
             icon={<FlaskConical className="size-4" />}
             actions={
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone="violet">engine {result.polish_latency_ms} ms</Badge>
+                <Badge tone="teal">engine {result.polish_latency_ms} ms</Badge>
                 {roundtrip !== null && <Badge tone="sky">round-trip {roundtrip} ms</Badge>}
-                <Badge tone="emerald">{result.fixes_count} fixes</Badge>
+                <Badge tone="mint">{result.fixes_count} fixes</Badge>
                 <Badge>{result.polishing_provider_used}</Badge>
                 {!result.polishing_applied && <Badge tone="amber">not applied</Badge>}
                 {result.fallback_reason && <Badge tone="amber">fallback: {result.fallback_reason}</Badge>}
@@ -279,15 +279,15 @@ export function PlaygroundPage({ data, status }: { data: AppData; status: Engine
           />
           <div className="space-y-4 px-5 pb-5">
             <SideBySide raw={result.raw_text} polished={result.polished_text} />
-            <div className="rounded-xl border border-white/[0.05] bg-black/20 p-3">
-              <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">Diff</div>
+            <div className="rounded-xl border border-white/[0.05] bg-[#171717] p-3">
+              <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-neutral-500">Diff</div>
               <DiffView raw={result.raw_text} polished={result.polished_text} />
             </div>
           </div>
         </Card>
       ) : (
         !error && (
-          <div className="rounded-2xl border border-dashed border-white/[0.06] px-6 py-10 text-center text-xs text-zinc-600">
+          <div className="rounded-2xl border border-dashed border-white/[0.06] px-6 py-10 text-center text-xs text-neutral-600">
             {connected ? 'Run Polish to see raw vs polished output, latency and fixes.' : 'Engine offline — start it from Models & Engine.'}
           </div>
         )

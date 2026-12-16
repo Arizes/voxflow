@@ -172,10 +172,10 @@ function createHubWindow() {
     minHeight: 620,
     show: false,
     title: 'VoxFlow',
-    backgroundColor: '#09090b',
+    backgroundColor: '#141414',
     icon: resourcePath('icon.png'),
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
-    titleBarOverlay: isMac ? undefined : { color: '#09090b', symbolColor: '#a1a1aa', height: 40 },
+    titleBarOverlay: isMac ? undefined : { color: '#141414', symbolColor: '#a3a3a3', height: 44 },
     trafficLightPosition: isMac ? { x: 16, y: 14 } : undefined,
     autoHideMenuBar: true,
     webPreferences: {

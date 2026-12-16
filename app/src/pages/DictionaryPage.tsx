@@ -39,12 +39,12 @@ function EntryModal({ entry, onClose }: { entry: DictionaryEntry | null; onClose
           <Input value={aliases} onChange={(e) => setAliases(e.target.value)} placeholder="cube control, cube cuddle" onKeyDown={(e) => e.key === 'Enter' && save()} />
         </Field>
         {word && aliases && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.05] bg-black/20 p-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.05] bg-[#171717] p-3 text-xs">
             {aliases.split(',').filter((a) => a.trim()).map((a, i) => (
               <span key={i} className="rounded-md bg-red-500/10 px-1.5 py-0.5 text-red-300/80 line-through">{a.trim()}</span>
             ))}
-            <ArrowRight className="size-3 text-zinc-600" />
-            <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-emerald-200">{word}</span>
+            <ArrowRight className="size-3 text-neutral-600" />
+            <span className="rounded-md bg-mint-500/10 px-1.5 py-0.5 text-mint-200">{word}</span>
           </div>
         )}
       </div>
@@ -107,14 +107,14 @@ export function DictionaryPage({ data }: { data: AppData }) {
         }
       />
       {notice && (
-        <div className="mb-3 rounded-lg border border-emerald-500/15 bg-emerald-500/[0.06] px-3 py-2 text-xs text-emerald-200 animate-fade-up" onClick={() => setNotice(null)}>
+        <div className="mb-3 rounded-lg border border-mint-500/15 bg-mint-500/[0.06] px-3 py-2 text-xs text-mint-200 animate-fade-up" onClick={() => setNotice(null)}>
           {notice}
         </div>
       )}
       <Card>
         <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-white/[0.05]">
           <SearchInput value={query} onChange={setQuery} placeholder="Search words or aliases…" />
-          <span className="text-xs text-zinc-500">{data.dictionary.length} words</span>
+          <span className="text-xs text-neutral-500">{data.dictionary.length} words</span>
         </div>
         {list.length === 0 ? (
           <EmptyState
@@ -128,19 +128,19 @@ export function DictionaryPage({ data }: { data: AppData }) {
             {list.map((d) => (
               <div key={d.id} className="group flex items-center gap-4 px-5 py-2.5 hover:bg-white/[0.015]">
                 <div className="flex w-56 shrink-0 items-center gap-2">
-                  <span className="selectable truncate font-medium text-zinc-100">{d.word}</span>
+                  <span className="selectable truncate font-medium text-neutral-100">{d.word}</span>
                   {d.auto_learned && (
-                    <Badge tone="violet" className="shrink-0">
+                    <Badge tone="teal" className="shrink-0">
                       <Sparkles className="size-2.5" /> auto
                     </Badge>
                   )}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                   {d.misheard_as.length === 0 ? (
-                    <span className="text-xs text-zinc-600">No aliases — used as a recognition hint</span>
+                    <span className="text-xs text-neutral-600">No aliases — used as a recognition hint</span>
                   ) : (
                     d.misheard_as.map((m, i) => (
-                      <span key={i} className="rounded-md border border-white/[0.05] bg-white/[0.03] px-1.5 py-0.5 text-[11.5px] text-zinc-400">
+                      <span key={i} className="rounded-md border border-white/[0.05] bg-white/[0.03] px-1.5 py-0.5 text-[11.5px] text-neutral-400">
                         “{m}”
                       </span>
                     ))

@@ -65,7 +65,7 @@ export function FloatingPill() {
   const platform = vf().platform;
   const ptt = prettyCombo(data?.settings.hotkeys.pushToTalk ?? 'Ctrl+Space', platform);
   const isCommand = state.mode === 'command';
-  const accent = isCommand ? 'text-violet-300' : 'text-emerald-300';
+  const accent = 'text-mint-400';
   const elapsed = state.startedAt ? now - state.startedAt : 0;
 
   let pill: ReactNode;
@@ -79,7 +79,7 @@ export function FloatingPill() {
           <button
             onClick={() => vf().dictation.cancel()}
             title="Cancel (Esc)"
-            className="grid size-[30px] shrink-0 place-items-center rounded-full bg-white/[0.06] text-zinc-400 transition-colors hover:bg-white/[0.12] hover:text-zinc-100"
+            className="grid size-[30px] shrink-0 place-items-center rounded-full bg-white/[0.06] text-neutral-400 transition-colors hover:bg-white/[0.12] hover:text-neutral-100"
           >
             <X className="size-3.5" strokeWidth={2.5} />
           </button>
@@ -87,20 +87,20 @@ export function FloatingPill() {
             <span
               className={cn(
                 'size-1.5 shrink-0 rounded-full animate-pulse-dot',
-                isCommand ? 'bg-violet-400 text-violet-400' : level.speech ? 'bg-emerald-400 text-emerald-400' : 'bg-red-400 text-red-400',
+                level.speech || isCommand ? 'bg-mint-400 text-mint-400' : 'bg-red-400 text-red-400',
               )}
             />
             <Waveform bands={level.bands} active className={accent} height={20} barWidth={3} gap={3} />
-            <span className="w-8 font-mono text-[11px] tabular-nums text-zinc-400">{formatDuration(elapsed)}</span>
-            {state.handsFree && <Lock className="size-3 text-zinc-400" strokeWidth={2.5} />}
-            {isCommand && <Wand2 className="size-3 text-violet-300" strokeWidth={2.5} />}
+            <span className="w-8 font-mono text-[11px] tabular-nums text-neutral-400">{formatDuration(elapsed)}</span>
+            {state.handsFree && <Lock className="size-3 text-neutral-400" strokeWidth={2.5} />}
+            {isCommand && <Wand2 className="size-3 text-mint-300" strokeWidth={2.5} />}
           </div>
           <button
             onClick={() => vf().dictation.stop()}
             title="Stop & insert"
             className={cn(
               'grid size-[30px] shrink-0 place-items-center rounded-full transition-all hover:scale-105',
-              isCommand ? 'bg-violet-400 text-violet-950' : 'bg-emerald-400 text-emerald-950',
+              'bg-mint-400 text-mint-950',
             )}
           >
             <Check className="size-3.5" strokeWidth={3} />
@@ -117,12 +117,12 @@ export function FloatingPill() {
             <div
               className={cn(
                 'absolute inset-y-0 w-1/2 animate-shimmer bg-gradient-to-r from-transparent to-transparent',
-                isCommand ? 'via-violet-400/20' : 'via-emerald-400/20',
+                'via-mint-400/20',
               )}
             />
           </div>
           <Sparkles className={cn('size-3.5', accent)} />
-          <span className="text-[12px] font-medium text-zinc-200">
+          <span className="text-[12px] font-medium text-neutral-200">
             {state.phase === 'transcribing' ? 'Transcribing…' : isCommand ? 'Rewriting…' : 'Polishing…'}
           </span>
         </div>
@@ -133,11 +133,11 @@ export function FloatingPill() {
       pill = (
         <div className="flex h-full w-full items-center justify-center gap-1.5 animate-pop">
           {state.message ? (
-            <span className="text-[11.5px] text-zinc-400">{state.message}</span>
+            <span className="text-[11.5px] text-neutral-400">{state.message}</span>
           ) : (
             <>
-              <Check className="size-3.5 text-emerald-400" strokeWidth={3} />
-              <span className="text-[11.5px] font-medium text-zinc-300">Inserted</span>
+              <Check className="size-3.5 text-mint-400" strokeWidth={3} />
+              <span className="text-[11.5px] font-medium text-neutral-300">Inserted</span>
             </>
           )}
         </div>
@@ -152,11 +152,11 @@ export function FloatingPill() {
       pill = hover ? (
         <button
           onClick={() => vf().dictation.toggle()}
-          className="flex h-full w-full items-center justify-center gap-2 text-[11.5px] text-zinc-300 animate-[fade-up_0.18s_ease-out]"
+          className="flex h-full w-full items-center justify-center gap-2 text-[11.5px] text-neutral-300 animate-[fade-up_0.18s_ease-out]"
         >
-          <Mic className="size-3.5 text-emerald-300" />
+          <Mic className="size-3.5 text-mint-300" />
           <span>
-            Click or hold <span className="font-semibold text-zinc-100">{ptt}</span> to dictate
+            Click or hold <span className="font-semibold text-neutral-100">{ptt}</span> to dictate
           </span>
         </button>
       ) : (
@@ -171,25 +171,25 @@ export function FloatingPill() {
       {state.phase === 'error' && (
         <div
           {...hoverProps}
-          className="mb-2 flex max-w-[400px] items-center gap-2.5 rounded-xl border border-red-400/20 bg-zinc-950/95 py-2 pl-3 pr-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] backdrop-blur-xl animate-fade-up"
+          className="mb-2 flex max-w-[400px] items-center gap-2.5 rounded-xl border border-red-400/20 bg-[#111111]/95 py-2 pl-3 pr-2 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.7)] backdrop-blur-xl animate-fade-up"
         >
           <AlertTriangle className="size-3.5 shrink-0 text-red-300" />
-          <span className="line-clamp-2 text-[11.5px] leading-snug text-zinc-200">{state.message}</span>
+          <span className="line-clamp-2 text-[11.5px] leading-snug text-neutral-200">{state.message}</span>
           {state.fallbackText && (
             <button
               onClick={async () => {
                 await vf().clipboard.copy(state.fallbackText!);
                 setCopied(true);
               }}
-              className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 text-[11px] font-medium text-zinc-100 transition-colors hover:bg-white/15"
+              className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/15"
             >
-              {copied ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+              {copied ? <Check className="size-3 text-mint-400" /> : <Copy className="size-3" />}
               {copied ? 'Copied' : 'Copy'}
             </button>
           )}
           <button
             onClick={() => vf().dictation.toggle()}
-            className="grid size-6 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
+            className="grid size-6 shrink-0 place-items-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-neutral-200"
             title="Dismiss"
           >
             <X className="size-3" />
@@ -202,9 +202,9 @@ export function FloatingPill() {
         className={cn(
           'relative overflow-hidden rounded-full transition-[width,height,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.2,0.9,0.25,1)]',
           state.phase === 'idle' && !hover
-            ? 'bg-zinc-900/70 border border-white/10'
-            : 'bg-zinc-950/92 border border-white/[0.09] shadow-[0_10px_30px_-6px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)]',
-          recording && (isCommand ? 'ring-1 ring-violet-400/25' : 'ring-1 ring-emerald-400/20'),
+            ? 'bg-[#141414]/90 border border-white/[0.1]'
+            : 'bg-[#111111]/95 border border-white/[0.09] shadow-[0_10px_30px_-6px_rgba(0,0,0,0.75)]',
+          recording && 'ring-1 ring-mint-400/20',
           'backdrop-blur-xl',
         )}
       >

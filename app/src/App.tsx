@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { HubPage } from '../shared/types';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, TopBar } from './components/Sidebar';
 import { Spinner } from './components/ui';
 import { useAppData, useEngineStatus, vf } from './lib/bridge';
 import { DictionaryPage } from './pages/DictionaryPage';
@@ -20,12 +20,13 @@ export default function App() {
   const navigate = useCallback((p: HubPage) => setPage(p), []);
 
   return (
-    <div className="app-backdrop flex h-full">
-      <Sidebar page={page} onNavigate={navigate} status={status} pttHotkey={data?.settings.hotkeys.pushToTalk ?? 'Ctrl+Space'} />
-      <main className="relative flex min-w-0 flex-1 flex-col">
-        <div className="drag h-10 shrink-0" />
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div key={page} className="mx-auto max-w-[1040px] px-8 pb-12 pt-2 animate-fade-up">
+    <div className="flex h-full flex-col bg-shell">
+      <TopBar status={status} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar page={page} onNavigate={navigate} status={status} data={data} />
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-tl-2xl border-l border-t border-white/[0.08] bg-canvas">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div key={page} className="mx-auto max-w-[1080px] px-10 pb-14 pt-10 animate-fade-up">
             {!data ? (
               <div className="grid h-64 place-items-center">
                 <Spinner />
@@ -47,7 +48,8 @@ export default function App() {
             )}
           </div>
         </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
