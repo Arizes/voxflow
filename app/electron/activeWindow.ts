@@ -10,6 +10,8 @@ export interface RawWindow {
 }
 
 const CACHE_MS = 250;
+/** Overall limit, including a cold PowerShell start, so detection never holds up a dictation. */
+const DETECT_TIMEOUT_MS = 1500;
 let cache: { at: number; value: RawWindow } | null = null;
 
 function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
@@ -61,9 +63,12 @@ export async function getForegroundWindow(): Promise<RawWindow> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.value;
   let value: RawWindow = { app_name: '', window_title: '', exe_path: '' };
   try {
-    if (process.platform === 'win32') value = await detectWindows();
-    else if (process.platform === 'darwin') value = await detectMac();
-    else value = await detectLinux();
+    const detect = process.platform === 'win32' ? detectWindows() : process.platform === 'darwin' ? detectMac() : detectLinux();
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timed out')), DETECT_TIMEOUT_MS);
+    });
+    value = await Promise.race([detect, timeout]).finally(() => clearTimeout(timer));
   } catch (err) {
     console.warn('[activeWindow] detection failed:', (err as Error).message);
   }

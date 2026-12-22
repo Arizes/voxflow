@@ -42,6 +42,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   dataRef.current = data;
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncing = useRef(false);
+  const syncAgain = useRef(false);
 
   // Load.
   useEffect(() => {
@@ -77,8 +78,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [ready, supabaseUrl, supabaseAnonKey]);
 
   const runSync = useCallback(async () => {
-    if (syncing.current) return;
+    if (syncing.current) {
+      syncAgain.current = true; // edits made during a sync still need uploading
+      return;
+    }
     syncing.current = true;
+    syncAgain.current = false;
     setSync({ status: 'syncing' });
     try {
       const r = await syncNow(dataRef.current);
@@ -100,6 +105,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSync({ status: 'error', message: e instanceof Error ? e.message : String(e) });
     } finally {
       syncing.current = false;
+      if (syncAgain.current) dirtyTimer.current = setTimeout(() => void runSync(), 500);
     }
   }, []);
 

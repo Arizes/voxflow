@@ -53,6 +53,7 @@ export class SyncManager {
   private timer?: NodeJS.Timeout;
   private revision = 0;
   private applying = false;
+  private failures = 0;
   private readonly file: string;
 
   constructor(private store: DataStore) {
@@ -78,13 +79,17 @@ export class SyncManager {
   private get config() { return this.store.settings.sync!; }
   getStatus(): SyncStatus { return { email: this.session?.email ?? null, busy: this.busy, error: this.error }; }
 
-  private schedule() {
+  private schedule(delay = 1800) {
     clearTimeout(this.timer);
     if (!this.session || !this.config.autoSync || !this.config.enabled) return;
     this.timer = setTimeout(() => {
       if (this.busy) this.schedule();
-      else void this.syncNow();
-    }, 1800);
+      else void this.syncNow().then(() => {
+        // Retry quietly after a network failure instead of waiting for the next edit.
+        this.failures = this.error ? this.failures + 1 : 0;
+        if (this.error) this.schedule(Math.min(900_000, 15_000 * 2 ** this.failures));
+      });
+    }, delay);
   }
 
   private save(s: Session) {
@@ -196,6 +201,7 @@ export class SyncManager {
       }
       if (this.revision !== revision) {
         this.schedule();
+        if (this.config.autoSync) return;
         throw new Error('Local edits arrived during sync. Sync again to finish.');
       }
       data.settings.sync!.lastSyncedAt = new Date().toISOString();

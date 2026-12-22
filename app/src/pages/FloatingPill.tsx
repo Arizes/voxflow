@@ -19,12 +19,27 @@ function prettyCombo(combo: string, platform: string) {
     .join(platform === 'darwin' ? '' : '+');
 }
 
+/** Re-renders on every animation frame, so it is kept apart from the rest of the pill. */
+function LiveLevel({ isCommand }: { isCommand: boolean }) {
+  const level = useAudioLevel(true);
+  return (
+    <>
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full animate-pulse-dot',
+          level.speech || isCommand ? 'bg-mint-400 text-mint-400' : 'bg-red-400 text-red-400',
+        )}
+      />
+      <Waveform bands={level.bands} active className="text-mint-400" height={20} barWidth={3} gap={3} />
+    </>
+  );
+}
+
 /** Floating dictation pill ("flow bar"). Lives in a transparent, click-through, non-focusable window. */
 export function FloatingPill() {
   const state = useDictationState();
   const data = useAppData();
   const recording = state.phase === 'recording';
-  const level = useAudioLevel(recording);
   const now = useNow(recording, 200);
   const [hover, setHover] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -84,13 +99,7 @@ export function FloatingPill() {
             <X className="size-3.5" strokeWidth={2.5} />
           </button>
           <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5">
-            <span
-              className={cn(
-                'size-1.5 shrink-0 rounded-full animate-pulse-dot',
-                level.speech || isCommand ? 'bg-mint-400 text-mint-400' : 'bg-red-400 text-red-400',
-              )}
-            />
-            <Waveform bands={level.bands} active className={accent} height={20} barWidth={3} gap={3} />
+            <LiveLevel isCommand={isCommand} />
             <span className="w-8 font-mono text-[11px] tabular-nums text-neutral-400">{formatDuration(elapsed)}</span>
             {state.handsFree && <Lock className="size-3 text-neutral-400" strokeWidth={2.5} />}
             {isCommand && <Wand2 className="size-3 text-mint-300" strokeWidth={2.5} />}

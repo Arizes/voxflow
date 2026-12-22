@@ -6,6 +6,7 @@ from time import perf_counter
 
 import httpx
 
+from . import net
 from .asr import elapsed
 from .schema import PolishRequest
 
@@ -257,6 +258,24 @@ def verify(source, output, command=False, instruction=""):
     return None
 
 
+def ollama_base(url):
+    return url.strip().rstrip("/").removesuffix("/api")
+
+
+async def warm(config):
+    """Prepare the polisher while the user is still speaking."""
+    if not config.enabled or config.provider == "deterministic":
+        return
+    if config.provider == "ollama":
+        # An empty generate request loads the model. A cold load takes far longer than timeout_ms.
+        await net.warm_async(
+            ollama_base(config.base_url) + "/api/generate",
+            {"model": config.model, "keep_alive": "10m"},
+        )
+    else:
+        await net.warm_async(config.base_url.strip().rstrip("/") + "/models")
+
+
 async def complete(config, payload, command):
     system = (
         "Apply the instruction to the selection or draft new text if empty. "
@@ -277,11 +296,14 @@ async def complete(config, payload, command):
         body.update(temperature=0)
         if "qwen3" in config.model.lower():
             body["reasoning_effort"] = "none"
-    url = config.base_url.rstrip("/") + ("/api/chat" if ollama else "/chat/completions")
+    url = ollama_base(config.base_url) + "/api/chat" if ollama else (
+        config.base_url.strip().rstrip("/") + "/chat/completions"
+    )
     headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
-    async with httpx.AsyncClient(timeout=config.timeout_ms / 1000) as client:
-        response = await client.post(url, json=body, headers=headers)
-        result = response.raise_for_status().json()
+    response = await net.async_client().post(
+        url, json=body, headers=headers, timeout=config.timeout_ms / 1000
+    )
+    result = response.raise_for_status().json()
     message = result["message"] if ollama else result["choices"][0]["message"]
     return message["content"].strip()
 

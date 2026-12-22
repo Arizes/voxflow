@@ -4,9 +4,9 @@ import wave
 from dataclasses import dataclass
 from time import perf_counter
 
-import httpx
 import numpy as np
 
+from . import net
 from .audio import RATE
 from .schema import ASR
 
@@ -219,7 +219,7 @@ class CloudAsrBackend:
             prompt.append(term)
         if prompt:
             fields["prompt"] = ", ".join(prompt)
-        response = httpx.post(
+        response = net.post(
             cfg.cloud_base_url.rstrip("/") + "/audio/transcriptions",
             files={"file": ("speech.wav", wav_bytes(samples), "audio/wav")},
             data=fields,
@@ -253,13 +253,14 @@ class DeepgramAsrBackend(CloudAsrBackend):
             "model": model,
             "smart_format": "true",
             "punctuate": "true",
-            "keyterm": terms(hotwords, 50),
+            # Other Deepgram models reject keyterm.
+            "keyterm": terms(hotwords, 50) if model.startswith("nova-3") else [],
         }
         if language == "auto":
             params["detect_language"] = "true"
         else:
             params["language"] = language
-        response = httpx.post(
+        response = net.post(
             deepgram_base(cfg.cloud_base_url) + "/listen",
             headers={"Authorization": f"Token {self.key}", "Content-Type": "audio/wav"},
             params=params,

@@ -1,5 +1,6 @@
 import itertools
 import os
+import sys
 from collections import deque
 from dataclasses import dataclass
 from queue import Full, Queue
@@ -10,6 +11,8 @@ import numpy as np
 RATE = 16000
 FRAME = 480
 THRESHOLD = 0.002
+MAX_SECONDS = 1200
+MAX_FRAMES = MAX_SECONDS * RATE // FRAME
 
 
 def devices():
@@ -146,7 +149,7 @@ class AudioRecorder:
 
     def _process(self):
         while (block := self.queue.get()) is not None:
-            if self.frames >= 40000:
+            if self.frames >= MAX_FRAMES:
                 self.error = "Recording exceeded 20 minutes."
                 continue
             try:
@@ -201,10 +204,13 @@ class AudioRecorder:
 
     def stop(self):
         self.cancel()
-        if self.error:
-            raise RuntimeError(self.error)
         if not self.blocks:
+            if self.error:
+                raise RuntimeError(self.error)
             raise ValueError("No speech detected.")
+        if self.error:
+            # A dropped buffer or the length limit must not discard everything already said.
+            print(f"Recording kept despite: {self.error}", file=sys.stderr, flush=True)
         result = prepare(np.concatenate(self.blocks), self.whisper_mode)
         result.duration_ms = self.frames * 30
         return result
@@ -225,10 +231,10 @@ def decode_wav(data):
                 wav.getsampwidth() != 2
                 or channels not in (1, 2)
                 or not 8000 <= rate <= 96000
-                or frames > rate * 600
+                or frames > rate * MAX_SECONDS
             ):
                 raise ValueError(
-                    "Use a mono or stereo 16-bit PCM WAV, 8-96 kHz, up to 10 minutes."
+                    "Use a mono or stereo 16-bit PCM WAV, 8-96 kHz, up to 20 minutes."
                 )
             pcm = wav.readframes(frames)
             if len(pcm) != frames * channels * 2:

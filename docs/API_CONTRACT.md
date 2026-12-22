@@ -10,7 +10,8 @@ Base URL: `http://127.0.0.1:18421` (configurable via `VOXFLOW_PORT` env var, def
 - `GET /audio/devices`
   - Response: `{ "devices": [{ "id": 0, "name": "Microphone Array", "is_default": true, "sample_rate": 48000 }] }`
 - `POST /recording/start`
-  - Body: `{ "device_id": null, "whisper_mode": false, "mode": "dictation" | "command" }`
+  - Body: `{ "device_id": null, "whisper_mode": false, "mode": "dictation" | "command", "asr": {...}, "polishing": {...} }`
+  - `asr` and `polishing` are optional and match `/recording/stop`. When present, the engine opens the provider connection (or loads the Ollama model) while the user speaks. No audio, text or API key is sent to the provider at this point.
   - Response: `{ "session_id": "uuid", "status": "recording" }`
 - `POST /recording/cancel`
   - Body: `{ "session_id": "uuid" | null }`

@@ -17,6 +17,7 @@ export interface InjectResult {
 }
 
 type ClipboardSnapshot = { items: Electron.ClipboardItem[] };
+type PendingRestore = { snapshot: ClipboardSnapshot; text: string; timer: NodeJS.Timeout };
 
 /** Materializes every clipboard entry/format so it survives being overwritten. */
 async function snapshotClipboard(): Promise<ClipboardSnapshot> {
@@ -60,6 +61,7 @@ async function restoreSnapshot(s: ClipboardSnapshot) {
 export class TextInjector {
   private lastTranscript: string | null = null;
   private busy: Promise<unknown> = Promise.resolve();
+  private pending: PendingRestore | null = null;
 
   getLast() {
     return this.lastTranscript;
@@ -71,17 +73,45 @@ export class TextInjector {
 
   inject(text: string, opts: InjectOptions = {}): Promise<InjectResult> {
     // serialize injections so two quick dictations never interleave clipboard state
-    const run = this.busy.then(() => this.doInject(text, opts));
+    return this.enqueue(() => this.doInject(text, opts));
+  }
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.busy.then(task);
     this.busy = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * The user's own clipboard. While a restore is still pending the clipboard holds our
+   * previous transcript, so hand over the snapshot taken before it instead.
+   */
+  private async takeSnapshot(): Promise<ClipboardSnapshot> {
+    const p = this.pending;
+    if (!p) return snapshotClipboard();
+    clearTimeout(p.timer);
+    this.pending = null;
+    return (await clipboard.readText()) === p.text ? p.snapshot : snapshotClipboard();
+  }
+
+  private restoreLater(snapshot: ClipboardSnapshot, text: string, delay: number) {
+    const timer = setTimeout(() => {
+      void this.enqueue(async () => {
+        if (this.pending?.timer !== timer) return; // a newer injection took over this snapshot
+        this.pending = null;
+        // only restore if the clipboard still holds our text (user didn't copy something new)
+        if ((await clipboard.readText()) === text) await restoreSnapshot(snapshot);
+      }).catch(() => undefined);
+    }, delay);
+    this.pending = { snapshot, text, timer };
   }
 
   private async doInject(text: string, opts: InjectOptions): Promise<InjectResult> {
     if (!text) return { ok: true };
     this.lastTranscript = text;
     const restore = opts.restoreClipboard ?? true;
-    const snapshot = restore ? await snapshotClipboard() : null;
     try {
+      const snapshot = restore ? await this.takeSnapshot() : null;
       await clipboard.writeText(text);
       await sleep(30);
       const chord = opts.pasteChord || (isMac ? 'Cmd+V' : 'Ctrl+V');
@@ -91,13 +121,7 @@ export class TextInjector {
         await sleep(60);
         await sendChord('Enter');
       }
-      if (snapshot) {
-        const delay = Math.max(150, opts.restoreDelayMs ?? 450);
-        setTimeout(async () => {
-          // only restore if the clipboard still holds our text (user didn't copy something new)
-          if ((await clipboard.readText()) === text) await restoreSnapshot(snapshot);
-        }, delay);
-      }
+      if (snapshot) this.restoreLater(snapshot, text, Math.max(150, opts.restoreDelayMs ?? 450));
       return { ok: true };
     } catch (err) {
       // leave the text on the clipboard so the user can paste manually
@@ -109,8 +133,12 @@ export class TextInjector {
   }
 
   /** Copies the currently selected text in the focused app (used by Command Mode). */
-  async captureSelection(): Promise<string> {
-    const snapshot = await snapshotClipboard();
+  captureSelection(): Promise<string> {
+    return this.enqueue(() => this.doCaptureSelection());
+  }
+
+  private async doCaptureSelection(): Promise<string> {
+    const snapshot = await this.takeSnapshot();
     const sentinel = `__voxflow_sel_${Date.now()}__`;
     try {
       await clipboard.writeText(sentinel);

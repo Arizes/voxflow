@@ -134,6 +134,13 @@ export class HotkeyEngine {
     }
   }
 
+  /** Forget held keys. Key-up events are lost while the screen is locked or the PC sleeps. */
+  resetKeys() {
+    this.pressed.clear();
+    for (const b of this.bindings) b.active = false;
+    Object.values(this.gestures).forEach((g) => g.reset());
+  }
+
   start() {
     this.errors = [];
     this.buildBindings();

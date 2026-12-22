@@ -124,13 +124,24 @@ async function toWav(blob: Blob): Promise<Blob> {
   return new Blob([buf], { type: 'audio/wav' });
 }
 
-async function check(res: Response, label: string) {
-  if (res.ok) return res.json();
-  let detail = '';
+const UPLOAD_TIMEOUT_MS = 90_000;
+const PING_TIMEOUT_MS = 15_000;
+
+/** fetch has no timeout of its own: on a dropped connection the app would stay on "Transcribing" forever. */
+async function request(url: string, init: RequestInit, label: string, timeoutMs = UPLOAD_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    detail = (await res.text()).slice(0, 240);
-  } catch {}
-  throw new Error(`${label} HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    if (res.ok) return await res.json();
+    const detail = (await res.text().catch(() => '')).slice(0, 240);
+    throw new Error(`${label} HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error(`${label} timed out. Check your connection and try again.`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const activeWords = (dictionary: DictEntry[]) => dictionary.filter((d) => !d.deleted && d.word.trim()).map((d) => d.word.trim());
@@ -152,12 +163,9 @@ async function transcribeOpenAiCompatible(audio: RecordedAudio, s: Settings, dic
   const words = activeWords(dictionary);
   // Whisper-family prompts bias spelling toward these terms (~224 token limit).
   if (words.length) form.append('prompt', words.join(', ').slice(0, 800));
-  const json = await check(
-    await fetch(`${base}/audio/transcriptions`, {
-      method: 'POST',
-      headers: key ? { Authorization: `Bearer ${key}` } : {},
-      body: form,
-    }),
+  const json = await request(
+    `${base}/audio/transcriptions`,
+    { method: 'POST', headers: key ? { Authorization: `Bearer ${key}` } : {}, body: form },
     'Transcription',
   );
   return { text: String(json.text ?? '').trim(), language: String(json.language ?? 'auto') };
@@ -165,16 +173,22 @@ async function transcribeOpenAiCompatible(audio: RecordedAudio, s: Settings, dic
 
 async function transcribeDeepgram(audio: RecordedAudio, s: Settings, dictionary: DictEntry[]) {
   if (!s.keys.deepgram) throw new Error('Add your Deepgram API key in Settings.');
-  const params = new URLSearchParams({ model: s.asrModel || 'nova-3', smart_format: 'true', punctuate: 'true' });
-  activeWords(dictionary)
-    .slice(0, 100)
-    .forEach((w) => params.append('keyterm', w));
-  const json = await check(
-    await fetch(`${PROVIDER_URLS.deepgram}/listen?${params}`, {
+  const model = s.asrModel || 'nova-3';
+  const params = new URLSearchParams({ model, smart_format: 'true', punctuate: 'true' });
+  // Without this Deepgram assumes English. The medical model is English-only.
+  if (!model.includes('medical')) params.set('detect_language', 'true');
+  // Only Nova-3 accepts keyterm; older models reject the whole request.
+  if (model.startsWith('nova-3'))
+    activeWords(dictionary)
+      .slice(0, 50)
+      .forEach((w) => params.append('keyterm', w));
+  const json = await request(
+    `${PROVIDER_URLS.deepgram}/listen?${params}`,
+    {
       method: 'POST',
       headers: { Authorization: `Token ${s.keys.deepgram}`, 'Content-Type': audioMeta(audio.uri).type },
       body: (await rawBytes(audio.uri)) as BodyInit,
-    }),
+    },
     'Deepgram',
   );
   const alt = json?.results?.channels?.[0]?.alternatives?.[0];
@@ -227,7 +241,7 @@ async function transcribeServer(audio: RecordedAudio, s: Settings, style: Style,
   const form = new FormData();
   await appendAudio(form, 'file', audio.uri, true);
   form.append('metadata', JSON.stringify(metadata));
-  const json = await check(await fetch(`${base}/transcribe/audio`, { method: 'POST', headers: serverHeaders(s), body: form }), 'VoxFlow server');
+  const json = await request(`${base}/transcribe/audio`, { method: 'POST', headers: serverHeaders(s), body: form }, 'VoxFlow server');
   return {
     rawText: json.raw_text ?? '',
     polishedText: json.polished_text ?? json.raw_text ?? '',
@@ -264,7 +278,7 @@ export async function dictate(audio: RecordedAudio, s: Settings, style: Style, d
 /** Lightweight credential check (lists models / hits /health). */
 export async function testConnection(s: Settings): Promise<string> {
   const ping = async (url: string, headers: Record<string, string>, label: string) => {
-    await check(await fetch(url, { headers }), label);
+    await request(url, { headers }, label, PING_TIMEOUT_MS);
     return `${label} connected.`;
   };
   const results: string[] = [];

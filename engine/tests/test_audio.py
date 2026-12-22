@@ -5,7 +5,7 @@ import httpx
 import numpy as np
 import pytest
 
-from voxflow_engine import asr, audio
+from voxflow_engine import asr, audio, net
 from voxflow_engine.schema import ASR
 
 
@@ -107,6 +107,6 @@ def test_cloud(monkeypatch):
         assert data["language"] == "fr"
         return httpx.Response(200, json={"text": "Bonjour"}, request=httpx.Request("POST", url))
 
-    monkeypatch.setattr(httpx, "post", mock_post)
+    monkeypatch.setattr(net, "post", mock_post)
     result = asr.CloudAsrBackend(ASR(cloud_api_key="abc")).transcribe(np.ones(3000), "fr")
     assert result.text == "Bonjour" and result.language == "fr"

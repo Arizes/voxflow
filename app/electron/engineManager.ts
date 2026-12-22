@@ -21,8 +21,22 @@ const STARTUP_TIMEOUT_MS = 90_000;
 const HEALTH_INTERVAL_MS = 4_000;
 const MAX_RESTARTS = 5;
 const RESTART_WINDOW_MS = 120_000;
+const STARTUP_POLL_MS = 100;
+/** A busy engine can miss one health check; only react when it stays silent. */
+const MAX_MISSED_HEALTH = 3;
 
 const isWin = process.platform === 'win32';
+
+/** FastAPI sends `detail` as a string, or as a list of issues for validation errors. */
+function errorDetail(data: unknown): string {
+  if (typeof data === 'string') return data;
+  const detail = (data as { detail?: unknown } | null | undefined)?.detail;
+  if (typeof detail === 'string') return detail;
+  if (!Array.isArray(detail)) return '';
+  return detail
+    .map((d: { loc?: unknown[]; msg?: string }) => [d.loc?.slice(1).join('.'), d.msg].filter(Boolean).join(': '))
+    .join('; ');
+}
 
 /**
  * Owns the Python AI engine sidecar: discovers an already-running engine, otherwise spawns it,
@@ -33,6 +47,8 @@ export class EngineManager extends EventEmitter {
   private ws: WebSocket | null = null;
   private wsTimer: NodeJS.Timeout | null = null;
   private healthTimer: NodeJS.Timeout | null = null;
+  private restartTimer: NodeJS.Timeout | null = null;
+  private missedHealth = 0;
   private stopping = false;
   private restartTimes: number[] = [];
   private logTail: string[] = [];
@@ -82,11 +98,8 @@ export class EngineManager extends EventEmitter {
         data = text;
       }
       if (!res.ok) {
-        const detail =
-          (data && typeof data === 'object' && 'detail' in data && String((data as { detail: unknown }).detail)) ||
-          (typeof data === 'string' && data) ||
-          res.statusText;
-        return { ok: false, status: res.status, data: data as T, error: `Engine ${res.status}: ${detail}` };
+        const error = errorDetail(data) || `Engine error ${res.status} ${res.statusText}`.trim();
+        return { ok: false, status: res.status, data: data as T, error };
       }
       return { ok: true, status: res.status, data: data as T };
     } catch (err) {
@@ -123,6 +136,9 @@ export class EngineManager extends EventEmitter {
 
   async restart() {
     this.restartTimes = [];
+    this.clearRestartTimer();
+    if (this.healthTimer) clearInterval(this.healthTimer);
+    this.healthTimer = null;
     this.killChild();
     this.disconnectWs();
     await new Promise((r) => setTimeout(r, 400));
@@ -132,10 +148,16 @@ export class EngineManager extends EventEmitter {
 
   stop() {
     this.stopping = true;
+    this.clearRestartTimer();
     if (this.healthTimer) clearInterval(this.healthTimer);
     this.healthTimer = null;
     this.disconnectWs();
     this.killChild();
+  }
+
+  private clearRestartTimer() {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
   }
 
   private engineDir(): string | null {
@@ -233,10 +255,14 @@ export class EngineManager extends EventEmitter {
     child.stdout?.on('data', onData);
     child.stderr?.on('data', onData);
     child.on('error', (err) => {
+      // a failed spawn never emits 'exit', so stop waiting for it here
+      if (this.child !== child) return;
+      this.child = null;
       this.setStatus({ connection: 'error', message: `Failed to spawn engine: ${err.message}` });
     });
     child.on('exit', (code, signal) => {
-      if (this.child === child) this.child = null;
+      if (this.child !== child) return; // replaced or killed on purpose
+      this.child = null;
       if (this.stopping) return;
       const tail = this.logTail.slice(-3).join(' | ');
       this.setStatus({
@@ -254,7 +280,7 @@ export class EngineManager extends EventEmitter {
         this.setStatus({ connection: 'connected', health: h, message: 'Engine ready' });
         return;
       }
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, STARTUP_POLL_MS));
     }
     if (this.child === child && this.status.connection !== 'connected') {
       this.setStatus({ connection: 'error', message: 'Engine did not become healthy in time' });
@@ -271,7 +297,9 @@ export class EngineManager extends EventEmitter {
     this.restartTimes.push(now);
     const delay = 1000 * 2 ** (this.restartTimes.length - 1);
     this.setStatus({ restarts: this.status.restarts + 1 });
-    setTimeout(() => {
+    this.clearRestartTimer();
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
       if (!this.stopping && !this.child) void this.spawnEngine();
     }, delay);
   }
@@ -300,9 +328,12 @@ export class EngineManager extends EventEmitter {
       if (this.stopping) return;
       const h = await this.checkHealth(2000);
       if (h) {
+        this.missedHealth = 0;
         this.setStatus({ connection: 'connected', health: h, message: this.status.managed ? 'Engine ready' : 'Connected to running engine' });
         if (!this.ws) this.connectWs();
       } else if (this.status.connection === 'connected') {
+        if (++this.missedHealth < MAX_MISSED_HEALTH) return;
+        this.missedHealth = 0;
         this.setStatus({ connection: this.child ? 'starting' : 'offline', health: null, message: 'Engine not responding' });
         if (!this.child && this.status.managed) this.scheduleRestart();
         else if (!this.child && !this.status.managed) {

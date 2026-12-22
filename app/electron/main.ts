@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   Notification,
+  powerMonitor,
   screen,
   shell,
   Tray,
@@ -90,10 +91,41 @@ function hardenWebContents(win: BrowserWindow) {
   });
 }
 
+function send(w: BrowserWindow | null, channel: string, payload: unknown) {
+  if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+}
+
 function broadcast(channel: string, payload: unknown) {
-  for (const w of [hubWindow, pillWindow]) {
-    if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
-  }
+  send(hubWindow, channel, payload);
+  send(pillWindow, channel, payload);
+}
+
+const hubOnScreen = () => !!hubWindow && !hubWindow.isDestroyed() && hubWindow.isVisible() && !hubWindow.isMinimized();
+let hubDataStale = false;
+
+/** The full library can be megabytes: skip a hidden dashboard, and never send history to the pill. */
+function broadcastData(data: AppData) {
+  if (hubOnScreen()) send(hubWindow, 'data:changed', data);
+  else hubDataStale = true;
+  send(pillWindow, 'data:changed', { ...data, history: [] });
+}
+
+function refreshHubData() {
+  if (!hubDataStale) return;
+  hubDataStale = false;
+  send(hubWindow, 'data:changed', store.get());
+}
+
+/** Load the chosen local model as soon as the engine is up, so the first dictation isn't slow. */
+function preloadModel() {
+  const { asr, remoteServer } = store.settings;
+  const health = engine.getStatus().health;
+  if (remoteServer?.enabled || asr.backend === 'cloud' || asr.backend === 'deepgram') return;
+  if (health?.model_loaded && health.active_model === asr.backend) return;
+  // answers 409 straight away when the model isn't downloaded
+  void engine.request('POST', `/models/${asr.backend}/load`, undefined, 180_000).then((r) => {
+    if (r.ok) void engine.refreshHealth();
+  });
 }
 
 // ---------------- pill window ----------------
@@ -192,6 +224,8 @@ function createHubWindow() {
   hubWindow.once('ready-to-show', () => {
     if (!process.argv.includes('--hidden')) hubWindow?.show();
   });
+  hubWindow.on('show', refreshHubData);
+  hubWindow.on('restore', refreshHubData);
   hubWindow.on('close', (e) => {
     if (quitting || !store.settings.closeToTray) return;
     e.preventDefault();
@@ -479,12 +513,20 @@ app.whenReady().then(async () => {
   if (hk.errors.length) console.warn('[hotkeys]', hk.backend, hk.errors.join('; '));
 
   // fan-out
-  store.on('changed', (data: AppData) => broadcast('data:changed', data));
+  store.on('changed', broadcastData);
+  let engineUp = false;
   engine.on('status', (s: EngineStatus) => {
     broadcast('engine:status', s);
     buildTrayMenu();
+    const up = s.connection === 'connected';
+    if (up && !engineUp) preloadModel();
+    engineUp = up;
   });
-  engine.on('event', (e: EngineEvent) => broadcast('engine:event', e));
+  engine.on('event', (e: EngineEvent) => {
+    // level meters arrive ~33 times a second; don't wake a hidden dashboard for them
+    if (e.type !== 'audio_level' || hubOnScreen()) send(hubWindow, 'engine:event', e);
+    send(pillWindow, 'engine:event', e);
+  });
   let lastPhase: DictationState['phase'] = 'idle';
   dictation.on('state', (s: DictationState) => {
     broadcast('dictation:state', s);
@@ -499,6 +541,14 @@ app.whenReady().then(async () => {
   dictation.on('sound', (name: string) => {
     if (pillWindow && !pillWindow.isDestroyed()) pillWindow.webContents.send('dictation:sound', name);
   });
+
+  powerMonitor.on('lock-screen', () => {
+    // the hotkey release will never arrive, so don't keep the microphone open behind the lock screen
+    if (dictation.isRecording()) void dictation.stop({ inject: false });
+    hotkeys.resetKeys();
+  });
+  powerMonitor.on('unlock-screen', () => hotkeys.resetKeys());
+  powerMonitor.on('resume', () => hotkeys.resetKeys());
 
   screen.on('display-metrics-changed', positionPill);
   screen.on('display-added', positionPill);

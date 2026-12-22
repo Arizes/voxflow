@@ -49,7 +49,7 @@ Modal's [Starter plan](https://modal.com/pricing) lists $30 in monthly compute c
 
 ## Upload audio from desktop or mobile
 
-Capture audio on the client. Send a 16-bit PCM WAV (mono or stereo, 8–96 kHz, at most 32 MiB and ten minutes). The server returns the same transcript, polished text and statistics as `/recording/stop`.
+Capture audio on the client. Send a 16-bit PCM WAV (mono or stereo, 8–96 kHz, at most 40 MiB and 20 minutes). The server returns the same transcript, polished text and statistics as `/recording/stop`.
 
 ```sh
 curl -fsS -H "Authorization: Bearer $VOXFLOW_API_TOKEN" \

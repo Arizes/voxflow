@@ -103,6 +103,9 @@ export default function DictateScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setPhase('idle');
+      // Release the button, or a quick tap that failed to start would leave it locked for good.
+      starting.current = null;
+      setLocked(false);
       return false;
     }
   }, [recorder]);

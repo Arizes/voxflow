@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, UploadFile
 
-from . import __version__, audio
+from . import __version__, audio, net
 from .asr import (
     MISSING_KEY,
     ASRResult,
@@ -27,6 +27,7 @@ from .asr import (
 )
 from .models import CATALOG, ModelManager
 from .polishing import polish
+from .polishing import warm as warm_polisher
 from .schema import Cancel, CloudTest, PolishRequest, Start, Stop
 
 ORIGIN = r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?"
@@ -40,6 +41,9 @@ class Events:
     @staticmethod
     def enqueue(queue, event):
         if queue.full():
+            # A slow client may miss a meter frame, but never a state change.
+            if event["type"] == "audio_level":
+                return
             queue.get_nowait()
         queue.put_nowait(event)
 
@@ -54,7 +58,7 @@ class Events:
 
     async def connect(self, socket: WebSocket):
         origin = socket.headers.get("origin")
-        if origin and origin != "null" and not re.fullmatch(ORIGIN, origin):
+        if origin and not re.fullmatch(ORIGIN, origin):
             await socket.close(code=1008)
             return
         queue = asyncio.Queue(64)
@@ -116,6 +120,7 @@ async def lifespan(app):
     if session.recorder:
         session.recorder.cancel()
         session.recorder = None
+    await net.close()
 
 
 class BearerAuth:
@@ -148,7 +153,6 @@ app.add_middleware(BearerAuth)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=ORIGIN,
-    allow_origins=["null"],
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "X-VoxFlow-Metadata"],
 )
@@ -216,6 +220,32 @@ async def direct(req: PolishRequest):
     return await polish(req)
 
 
+background = set()
+
+
+def warm_asr(cfg):
+    base = cfg.cloud_base_url.strip().rstrip("/")
+    if cfg.backend == "remote_voxflow":
+        # Also wakes a scaled-to-zero server, which can take a while.
+        net.warm(base + "/health", timeout=90)
+    elif cfg.backend == "deepgram":
+        net.warm(deepgram_base(base) + "/projects")
+    elif cfg.backend == "cloud":
+        net.warm(base + "/models")
+
+
+def prewarm(req):
+    jobs = []
+    if req.asr:
+        jobs.append(asyncio.to_thread(warm_asr, req.asr))
+    if req.polishing:
+        jobs.append(warm_polisher(req.polishing))
+    for job in jobs:
+        task = asyncio.create_task(job)
+        background.add(task)
+        task.add_done_callback(background.discard)
+
+
 @app.post("/recording/start")
 async def start(req: Start):
     if session.busy or session.recorder:
@@ -226,6 +256,7 @@ async def start(req: Start):
         await asyncio.to_thread(recorder.start, req.device_id, req.whisper_mode)
         session.recorder, session.mode, session.id = recorder, req.mode, str(uuid4())
         events.state("recording")
+        prewarm(req)
         return {"session_id": session.id, "status": "recording"}
     except Exception as exc:
         message = "Could not open the microphone. Check the device and microphone permissions."
@@ -306,7 +337,7 @@ def transcribe(req, samples):
         start = perf_counter()
         base = req.asr.cloud_base_url.strip().rstrip("/")
         token = req.asr.cloud_api_key.strip()
-        response = httpx.post(
+        response = net.post(
             base + "/transcribe/audio",
             headers={"Authorization": f"Bearer {token}"} if token else {},
             files={"file": ("speech.wav", wav_bytes(samples), "audio/wav")},
@@ -329,7 +360,8 @@ def transcribe(req, samples):
     return models.transcribe(key, samples, req.language, hotwords=hotwords)
 
 
-MAX_UPLOAD = 32 * 1024 * 1024
+# Fits the longest desktop recording: 20 minutes of 16 kHz mono 16-bit audio.
+MAX_UPLOAD = 40 * 1024 * 1024
 
 
 @app.post("/transcribe/audio")
@@ -354,7 +386,7 @@ async def upload(request: Request):
             if len(data) > MAX_UPLOAD:
                 break
     if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "WAV files must be at most 32 MiB.")
+        raise HTTPException(413, "WAV files must be at most 40 MiB.")
     try:
 
         options = json.loads(metadata)
@@ -431,6 +463,10 @@ async def finish(req, recording, default_mode):
         raise HTTPException(
             422 if isinstance(exc, ValueError) else 503, str(exc)
         ) from exc
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        message = net.describe(exc)
+        events.state("error", message)
+        raise HTTPException(502, message) from exc
     except Exception as exc:
         message = "Transcription failed. Check the ASR model or provider settings."
         events.state("error", message)

@@ -6,8 +6,6 @@ from threading import RLock, Thread
 from time import monotonic, perf_counter
 
 import numpy as np
-from huggingface_hub import HfApi, hf_hub_download
-from tqdm.auto import tqdm
 
 from .asr import FasterWhisperBackend, ParakeetOnnxBackend, SherpaOnnxBackend, elapsed
 
@@ -160,6 +158,10 @@ add_sherpa(
 
 
 def fetch(key, path, progress):
+    # Imported here because they add over a second to engine startup.
+    from huggingface_hub import HfApi, hf_hub_download
+    from tqdm.auto import tqdm
+
     repo = REPOS[key]
     info = HfApi().model_info(repo, files_metadata=True)
     files = {f.rfilename: f for f in info.siblings}

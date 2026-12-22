@@ -85,7 +85,7 @@ def test_nested_download(tmp_path, monkeypatch, corrupt):
     ]
     api = Mock()
     api.model_info.return_value = SimpleNamespace(sha="abc", siblings=files)
-    monkeypatch.setattr(models, "HfApi", lambda: api)
+    monkeypatch.setattr("huggingface_hub.HfApi", lambda: api)
 
     def download(repo, name, revision, local_dir, tqdm_class):
         assert repo == models.REPOS[key] and revision == "abc"
@@ -93,7 +93,7 @@ def test_nested_download(tmp_path, monkeypatch, corrupt):
         file.write_bytes(b"invalid" if corrupt and name == target else data)
         return file
 
-    monkeypatch.setattr(models, "hf_hub_download", download)
+    monkeypatch.setattr("huggingface_hub.hf_hub_download", download)
     manager = models.ModelManager(None)
     manager.root = tmp_path
     path = manager.path(key)

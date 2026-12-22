@@ -157,7 +157,7 @@ def test_gates(source, bad):
 
 @pytest.mark.parametrize("provider", ["ollama", "openai_compatible"])
 def test_provider(provider, monkeypatch):
-    async def post(self, url, json, headers):
+    async def post(self, url, json, headers, timeout):
         assert "secret expansion" not in str(json)
         message = {"content": "She goes to __SNIPPET_0__."}
         if provider == "ollama":

@@ -2,10 +2,12 @@ import { EventEmitter } from 'node:events';
 import type {
   ActiveWindowInfo,
   AppContext,
+  AsrConfig,
   DictationResult,
   DictationState,
   EngineEvent,
   StartDictationOptions,
+  Settings,
   StopDictationOptions,
   StopRecordingResponse,
 } from '../shared/types';
@@ -37,6 +39,12 @@ const HUB_CONTEXT: ActiveWindowInfo = {
   pasteChord: '',
 };
 
+/** The speech backend to use, as the engine expects it. */
+function engineAsr(s: Settings): AsrConfig | { backend: 'remote_voxflow'; cloud_base_url: string; cloud_api_key: string } {
+  if (!s.remoteServer?.enabled) return s.asr;
+  return { backend: 'remote_voxflow', cloud_base_url: s.remoteServer.url, cloud_api_key: s.remoteServer.apiToken };
+}
+
 /**
  * Orchestrates one dictation session end-to-end:
  * context detection → engine recording → transcription/polish → injection → history.
@@ -46,8 +54,9 @@ export class DictationController extends EventEmitter {
   private sessionId: string | null = null;
   private startPromise: Promise<boolean> | null = null;
   private contextPromise: Promise<ActiveWindowInfo> | null = null;
-  private selectionPromise: Promise<string> | null = null;
-  private cancelRequested = false;
+  /** the current recording attempt; `cancelled` stays with it even after a new one starts */
+  private run = { cancelled: false };
+  private cancelling: Promise<unknown> = Promise.resolve();
   private resetTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -105,9 +114,8 @@ export class DictationController extends EventEmitter {
   private onEngineEvent(e: EngineEvent) {
     if (e.type !== 'state') return;
     if (e.state === 'polishing' && this.state.phase === 'transcribing') this.set({ phase: 'polishing' });
-    if (e.state === 'error' && this.state.phase === 'recording') {
-      this.fail(e.message || 'Microphone error');
-    }
+    // Engine errors are reported by the HTTP call that caused them. Failing here as well would
+    // show them twice, and would abandon a live recording when another client's request fails.
   }
 
   async start(opts: StartDictationOptions = {}): Promise<{ ok: boolean; error?: string }> {
@@ -122,7 +130,8 @@ export class DictationController extends EventEmitter {
 
     const mode = opts.mode ?? 'dictation';
     const source = opts.source ?? 'hotkey';
-    this.cancelRequested = false;
+    const run = { cancelled: false };
+    this.run = run;
     this.set({
       ...IDLE,
       lastText: this.state.lastText,
@@ -134,37 +143,41 @@ export class DictationController extends EventEmitter {
     });
     this.sound('start');
 
-    // capture context (and selection for Command Mode) while the target app still has focus
+    // capture context while the target app still has focus
     const rules = this.store.get().styleRules;
     this.contextPromise =
       source === 'hub' ? Promise.resolve(HUB_CONTEXT) : getForegroundWindow().then((w) => resolveContext(w, rules));
-    this.selectionPromise =
-      mode === 'command' && source !== 'hub' ? this.injector.captureSelection().catch(() => '') : Promise.resolve('');
     this.contextPromise.then((c) => {
-      if (this.state.phase === 'recording') this.set({ appName: c.app_name || null, category: c.category });
+      if (this.run === run && this.state.phase === 'recording') this.set({ appName: c.app_name || null, category: c.category });
     });
 
     const s = this.store.settings;
-    const startP = this.engine
-      .request<{ session_id: string; status: string }>('POST', '/recording/start', {
+    const request = () =>
+      this.engine.request<{ session_id: string; status: string }>('POST', '/recording/start', {
         device_id: s.microphoneId,
         whisper_mode: s.whisperMode,
         mode,
-      }, 8000)
-      .then((r) => {
-        if (!r.ok || !r.data) {
-          this.fail(r.error ?? 'Could not start recording');
-          return false;
-        }
-        this.sessionId = r.data.session_id;
-        return true;
-      });
+        // lets the engine connect to the provider while the user is still speaking
+        asr: engineAsr(s),
+        polishing: s.polishing,
+      }, 8000);
+    const startP = this.cancelling.then(async () => {
+      let r = await request();
+      if (r.status === 409) {
+        // An earlier session was orphaned (timeout or crash). Release the microphone and retry once.
+        const freed = await this.engine.request('POST', '/recording/cancel', { session_id: null }, 4000);
+        if (freed.ok) r = await request();
+      }
+      if (!r.ok || !r.data) {
+        if (!run.cancelled) this.fail(r.error ?? 'Could not start recording');
+        return false;
+      }
+      this.sessionId = r.data.session_id;
+      return true;
+    });
     this.startPromise = startP;
     const ok = await startP;
-    if (ok && this.cancelRequested) {
-      await this.cancel();
-      return { ok: false, error: 'cancelled' };
-    }
+    if (run.cancelled) return { ok: false, error: 'cancelled' };
     return ok ? { ok: true } : { ok: false, error: this.state.message };
   }
 
@@ -174,19 +187,24 @@ export class DictationController extends EventEmitter {
 
   async cancel() {
     if (this.state.phase !== 'recording') return;
-    this.cancelRequested = true;
-    const started = await this.startPromise;
-    const sid = this.sessionId;
-    this.sessionId = null;
+    this.run.cancelled = true;
+    const startP = this.startPromise;
+    // The next start() waits for this, so a quick restart never races the microphone release.
+    this.cancelling = (async () => {
+      if (!(await startP)) return;
+      const sid = this.sessionId;
+      this.sessionId = null;
+      if (sid) await this.engine.request('POST', '/recording/cancel', { session_id: sid }, 4000);
+    })();
     this.set({ ...IDLE, lastText: this.state.lastText });
     this.sound('cancel');
-    if (started) await this.engine.request('POST', '/recording/cancel', { session_id: sid }, 4000);
+    await this.cancelling;
   }
 
   async stop(opts: StopDictationOptions = {}): Promise<DictationResult> {
     if (this.state.phase !== 'recording') return { ok: false, error: 'Not recording' };
     const inject = opts.inject ?? this.state.source !== 'hub';
-    const mode = this.state.mode;
+    const { mode, source } = this.state;
     this.set({ phase: 'transcribing', handsFree: false });
     this.sound('stop');
 
@@ -196,7 +214,10 @@ export class DictationController extends EventEmitter {
     }
     const sid = this.sessionId;
     const ctx = (await this.contextPromise) ?? HUB_CONTEXT;
-    const selected = (await this.selectionPromise) ?? '';
+    // Copy the selection only now: a synthetic Ctrl+C while the hotkey is held releases the user's
+    // modifier keys, which ended the recording early and let the held key type over the selection.
+    const selected =
+      mode === 'command' && source !== 'hub' ? await this.injector.captureSelection().catch(() => '') : '';
     const data = this.store.get();
     const s = data.settings;
 
@@ -220,11 +241,7 @@ export class DictationController extends EventEmitter {
         dictionary: data.dictionary.map((d) => ({ word: d.word, misheard_as: d.misheard_as })),
         snippets: data.snippets.map((x) => ({ trigger: x.trigger, expansion: x.expansion })),
         polishing: s.polishing,
-        asr: s.remoteServer?.enabled ? {
-          backend: 'remote_voxflow',
-          cloud_base_url: s.remoteServer.url,
-          cloud_api_key: s.remoteServer.apiToken,
-        } : s.asr,
+        asr: engineAsr(s),
         mode,
       },
       120_000,
@@ -232,7 +249,10 @@ export class DictationController extends EventEmitter {
     this.sessionId = null;
 
     if (!r.ok || !r.data) {
-      this.fail(r.error ?? 'Transcription failed');
+      if (r.status === 422 && /^No speech/.test(r.error ?? '')) {
+        this.set({ phase: 'done', message: 'No speech detected' });
+        this.scheduleIdle(1400);
+      } else this.fail(r.error ?? 'Transcription failed');
       return { ok: false, error: r.error };
     }
     const res = r.data;

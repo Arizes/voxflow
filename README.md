@@ -89,11 +89,11 @@ Follow the 5-minute guide in [`supabase/README.md`](supabase/README.md) to run [
 ## Running Tests
 
 ```bash
-# Python Engine & Polishing Verification Suite (113 tests)
+# Python Engine & Polishing Verification Suite
 cd engine && .\.venv\Scripts\pytest.exe -v
 
 # Desktop App Typecheck & Production Build
-cd app && npm run typecheck && npm run build
+cd app && npm run typecheck && npm test && npm run build
 
 # Mobile App Typecheck
 cd mobile && npx tsc --noEmit

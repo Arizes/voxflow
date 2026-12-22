@@ -81,6 +81,9 @@ class Start(BaseModel):
     device_id: int | None = None
     whisper_mode: bool = False
     mode: Mode = "dictation"
+    # Optional: lets the engine open provider connections while the user speaks.
+    asr: ASR | None = None
+    polishing: Polishing | None = None
 
 
 class Cancel(BaseModel):

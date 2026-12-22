@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from voxflow_engine import asr, server
+from voxflow_engine import asr, net, server
 from voxflow_engine.schema import ASR
 
 
@@ -42,7 +42,7 @@ def test_deepgram(monkeypatch, language):
             request=httpx.Request("POST", url),
         )
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(net, "post", post)
     backend = asr.DeepgramAsrBackend(ASR(backend="deepgram", cloud_api_key="abc"))
     result = backend.transcribe(np.ones(4000), language, words)
     assert (result.text, result.language, result.backend) == (
@@ -95,7 +95,7 @@ def test_upload(client, monkeypatch, multipart):
             request=httpx.Request("POST", url),
         )
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(net, "post", post)
     wav = asr.wav_bytes(np.ones(16000))
     metadata = json.dumps(
         {
@@ -162,7 +162,7 @@ def test_desktop_forwarding(monkeypatch):
             request=httpx.Request("POST", url)
         )
 
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(net, "post", post)
     req = server.Stop(
         session_id="local", language="fr",
         app_context={"selected_text": "private"},

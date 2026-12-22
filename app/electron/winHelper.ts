@@ -12,6 +12,8 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
  */
 const SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
+# Without this, titles are written in the OEM code page and accents or dashes arrive garbled.
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -TypeDefinition @"
 using System;
 using System.Text;
@@ -119,12 +121,16 @@ class WinHelper {
     proc.stderr.on('data', () => {
       /* swallow noise; errors come back as JSON */
     });
-    proc.on('exit', () => {
+    const gone = (reason: string) => {
       if (this.proc !== proc) return;
       this.proc = null;
       this.ready = null;
-      this.rejectAll('PowerShell helper exited');
-    });
+      this.rejectAll(reason);
+    };
+    proc.on('exit', () => gone('PowerShell helper exited'));
+    // Unhandled 'error' events (failed spawn, broken pipe) would crash the whole app.
+    proc.on('error', (e) => gone(`PowerShell helper failed: ${e.message}`));
+    proc.stdin.on('error', (e) => gone(`PowerShell helper pipe failed: ${e.message}`));
     this.ready.catch(() => this.dispose());
     return this.ready;
   }

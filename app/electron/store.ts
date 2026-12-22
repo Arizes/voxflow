@@ -244,7 +244,7 @@ export class DataStore extends EventEmitter {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = `${this.file}.${process.pid}.tmp`;
       const fd = fs.openSync(tmp, 'w');
-      fs.writeSync(fd, JSON.stringify(this.data, null, 2));
+      fs.writeSync(fd, JSON.stringify(this.data));
       fs.fsyncSync(fd);
       fs.closeSync(fd);
       if (fs.existsSync(this.file)) {
