@@ -4,6 +4,8 @@ type Row = Record<string, any>;
 export type Tables = Record<string, Row[]>;
 const epoch = new Date(0).toISOString();
 const stamp = () => new Date().toISOString();
+/** `platform` value of a history row whose text was erased because the user deleted it. */
+const DELETED = 'deleted';
 const preferences = (d: AppData) => ({
   style_rules: { ...d.styleRules, default_style:d.styleRules.categories.other }, transforms: d.transforms,
   settings_sync: { language: d.settings.language, whisperMode: d.settings.whisperMode },
@@ -88,7 +90,18 @@ export function merge(d: AppData, remote: Tables) {
   if (d.settings.historyRetentionDays !== -1) {
     const local = new Map(d.history.map(h => [h.id, h]));
     const server = new Map(remote.history.map(h => [h.id, h]));
-    for (const h of d.history) {
+    for (const r of remote.history) {
+      const key = 'history:' + r.id;
+      if (r.platform === DELETED) {
+        local.delete(r.id);
+        meta.removed[key] = true;
+      } else if (meta.removed[key] && meta.clocks[key]) {
+        // Deletions recorded by older versions have no clock; those were local only and stay that way.
+        writes.history.push({ id: r.id, raw_text: '', polished_text: '', app_name: null, category: null, style: null, language: null,
+          words_count: 0, wpm: 0, fixes_count: 0, duration_ms: 0, created_at: r.created_at, platform: DELETED });
+      }
+    }
+    for (const h of local.values()) {
       if (server.has(h.id) && Date.parse(server.get(h.id)!.created_at) >= h.timestamp) continue;
       const { id, raw_text, polished_text, app_name, category, style, language, words_count, wpm, fixes_count, duration_ms } = h;
       writes.history.push({ id, raw_text, polished_text, app_name, category, style, language, words_count, wpm, fixes_count, duration_ms,

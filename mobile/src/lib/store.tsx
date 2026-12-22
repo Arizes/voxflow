@@ -88,13 +88,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const r = await syncNow(dataRef.current);
       const synced = new Set(r.syncedHistoryIds);
+      const deleted = new Set(r.deletedHistoryIds);
       setData((cur) => ({
         ...cur,
         dictionary: mergeById(cur.dictionary, r.dictionary),
         snippets: mergeById(cur.snippets, r.snippets),
         history: mergeHistory(
-          cur.history.map((h) => (synced.has(h.id) ? { ...h, synced: true } : h)),
-          r.history.filter((h) => h.synced),
+          cur.history.filter((h) => !deleted.has(h.id)).map((h) => (synced.has(h.id) ? { ...h, synced: true } : h)),
+          r.history.filter((h) => h.synced && !deleted.has(h.id)),
         ),
         daily: mergeDaily(cur.daily, Object.values(r.daily)),
         settings: r.settingsPatch ? { ...cur.settings, ...r.settingsPatch } : cur.settings,

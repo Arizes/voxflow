@@ -139,6 +139,8 @@ export interface SyncResult {
   daily: Record<string, DailyStat>;
   settingsPatch: Partial<Settings> | null;
   syncedHistoryIds: string[];
+  /** deleted on another device; the server row is kept as an empty marker */
+  deletedHistoryIds: string[];
   at: string;
 }
 
@@ -177,7 +179,9 @@ export async function syncNow(data: AppData): Promise<SyncResult> {
     deleted: !!r.deleted,
   }));
   const remoteSnip: Snippet[] = (sRes.data ?? []).map((r: any) => ({ id: r.id, trigger: r.trigger, expansion: r.expansion, updated_at: r.updated_at, deleted: !!r.deleted }));
-  const remoteHist: HistoryItem[] = (hRes.data ?? []).map(({ user_id, ...r }: any) => r);
+  const histRows: HistoryItem[] = (hRes.data ?? []).map(({ user_id, ...r }: any) => r);
+  const deletedHist = new Set(histRows.filter((r) => r.platform === 'deleted').map((r) => r.id));
+  const remoteHist = histRows.filter((r) => !deletedHist.has(r.id));
   const remoteDaily: DailyStat[] = (dsRes.data ?? []).map(({ user_id, ...r }: any) => r);
 
   const dictionary = mergeById(data.dictionary, remoteDict);
@@ -189,7 +193,7 @@ export async function syncNow(data: AppData): Promise<SyncResult> {
   const dictPush = dictionary.filter((l) => !remoteDictById.has(l.id) || newer(l.updated_at, remoteDictById.get(l.id)!.updated_at));
   const remoteSnipById = new Map(remoteSnip.map((r) => [r.id, r]));
   const snipPush = snippets.filter((l) => !remoteSnipById.has(l.id) || newer(l.updated_at, remoteSnipById.get(l.id)!.updated_at));
-  const histPush = data.history.filter((h) => !h.synced);
+  const histPush = data.history.filter((h) => !h.synced && !deletedHist.has(h.id));
   const remoteDailyByDay = new Map(remoteDaily.map((r) => [r.day, r]));
   const dailyPush = Object.values(daily).filter((d) => {
     const r = remoteDailyByDay.get(d.day);
@@ -226,6 +230,7 @@ export async function syncNow(data: AppData): Promise<SyncResult> {
     daily,
     settingsPatch,
     syncedHistoryIds: histPush.map((h) => h.id),
+    deletedHistoryIds: [...deletedHist],
     at: new Date().toISOString(),
   };
 }

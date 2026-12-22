@@ -13,7 +13,7 @@ Allow about five minutes if your Google Cloud project and OAuth consent screen a
 
 [Row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security) restricts access to each signed-in user's records. The SQL editor runs with elevated privileges, so use an authenticated client to check isolation.
 
-- Use stable text IDs and upsert dictionary entries, snippets and history on `user_id,id`. Mark removed dictionary entries and snippets with `deleted=true` so other devices can apply deletions.
+- Use stable text IDs and upsert dictionary entries, snippets and history on `user_id,id`. Mark removed dictionary entries and snippets with `deleted=true` so other devices can apply deletions. A deleted history row keeps only its ID and time: its text is erased and `platform` is set to `deleted`.
 - Set `updated_at` on edits. Upsert preferences on `user_id` and daily totals on `user_id,day`.
 - Send only explicitly selected, nonsecret preferences. Keep provider keys and server tokens on the device. The schema rejects common credential field names in `settings_sync`, but arbitrary JSON can still contain secrets. Avoid serializing the entire settings object.
 - History contains both raw and polished speech. Leave history sync off unless you want those transcripts stored in Supabase.

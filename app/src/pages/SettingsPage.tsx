@@ -257,7 +257,7 @@ export function SettingsPage({ data, status }: { data: AppData; status: EngineSt
               ))}
             </Select>
           </SettingRow>
-          <SettingRow title="Clear history" description={`${data.history.length} dictations stored.`}>
+          <SettingRow title="Clear history" description={`${data.history.length} dictations stored.${s.sync?.enabled ? ' Clearing also deletes them from your cloud sync and other devices.' : ''}`}>
             {confirmClear ? (
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setConfirmClear(false)}>

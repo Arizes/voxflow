@@ -86,6 +86,21 @@ test('PKCE, refresh, five-table sync, offline edits and session cleanup', async 
     assert.equal(store.settings.asr.cloud_api_key,'PRIVATE');
     assert.equal((await manager.syncNow()).error,null);
     assert.equal(store.get().stats.totalWords,10);
+    // Deleting history erases the cloud transcript, and deletions from other devices apply here.
+    const [mine] = store.get().history;
+    const row = tables.history[0];
+    tables.history.push({...row,id:'phone',raw_text:'from phone',platform:'mobile-ios'},{...row,id:'legacy',raw_text:'keep'});
+    store.get().syncMeta.removed['history:legacy'] = true; // recorded by a version that never synced deletions
+    store.removeHistory(mine.id);
+    assert.equal((await manager.syncNow()).error,null);
+    assert.equal(tables.history[0].platform,'deleted');
+    assert.equal(tables.history[0].raw_text + tables.history[0].polished_text,'');
+    assert.equal(tables.history[2].raw_text,'keep');
+    assert.deepEqual(store.get().history.map(h => h.id),['phone']);
+    Object.assign(tables.history[1],{raw_text:'',polished_text:'',platform:'deleted'});
+    assert.equal((await manager.syncNow()).error,null);
+    assert.deepEqual(store.get().history,[]);
+    assert.equal(tables.history[1].platform,'deleted');
     assert.equal((await manager.signOut()).email,null);
     assert.equal(store.settings.sync.enabled,false);
   } finally {

@@ -306,15 +306,25 @@ export class DataStore extends EventEmitter {
   }
 
   removeHistory(id: string) {
-    if (this.data.syncMeta) this.data.syncMeta.removed['history:' + id] = true;
+    this.forgetHistory([id]);
     this.data.history = this.data.history.filter((h) => h.id !== id);
     return this.commit();
   }
 
   clearHistory() {
-    if (this.data.syncMeta) for (const h of this.data.history) this.data.syncMeta.removed['history:' + h.id] = true;
+    this.forgetHistory(this.data.history.map((h) => h.id));
     this.data.history = [];
     return this.commit();
+  }
+
+  /** The clock marks deletions that sync should also apply to the cloud copy. */
+  private forgetHistory(ids: string[]) {
+    const meta = this.data.syncMeta;
+    if (!meta) return;
+    for (const id of ids) {
+      meta.removed['history:' + id] = true;
+      meta.clocks['history:' + id] = new Date().toISOString();
+    }
   }
 
   applyRetention() {
